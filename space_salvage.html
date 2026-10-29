@@ -1,0 +1,3209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오비탈 리클레임 42 — 궤도 인양 & 무중력 분해 시뮬레이터</title>
+<meta name="description" content="플라즈마 커터로 폐선을 잘라 무중력 속에 던지고, 12억 크레딧 빚을 갚는 우주 고철 인양 물리 시뮬레이터 & 처리장 타이쿤.">
+<meta name="theme-color" content="#03060c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="오비탈 리클레임 42 — 무중력 우주 고철 인양 시뮬레이터">
+<meta property="og:description" content="플라즈마 커터로 폐선을 잘라 무중력 속에 던지고, 12억 크레딧 빚을 갚으세요. HTML 파일 하나, 설치 없이 브라우저에서 바로.">
+<meta property="og:url" content="https://jeiel85.github.io/orbital-reclaim-42/">
+<meta property="og:image" content="https://jeiel85.github.io/orbital-reclaim-42/docs/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2303060c'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%235fd4ff' stroke-width='3' stroke-dasharray='6 5'/%3E%3Cpath d='M18 40 L46 24' stroke='%23ff9a3c' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='46' cy='24' r='5' fill='%23ffd25a'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#03060c; --panel:rgba(7,13,23,.80); --panel2:rgba(12,22,36,.92); --line:rgba(120,190,255,.22);
+  --txt:#d3e8ff; --dim:#7d95b1; --plasma:#ff9a3c; --scan:#5fd4ff; --bad:#ff5a5a; --good:#6dffa8; --warn:#ffd25a;
+  --furn:#ff8a3c; --proc:#7dff9a; --barge:#6aa8ff;
+  --mono:Consolas,"D2Coding","Cascadia Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+  font-family:"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+body.playing canvas#c{cursor:none}
+.hidden{display:none!important}
+button{font-family:inherit}
+
+/* ───────── HUD ───────── */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+#topbar{position:absolute;left:10px;right:10px;top:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px 6px;min-width:108px;
+  box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.stat label{display:block;font-size:10.5px;letter-spacing:.05em;color:var(--dim);margin-bottom:3px;white-space:nowrap}
+.stat b{font:600 14px/1 var(--mono);color:var(--txt);white-space:nowrap}
+.stat .bar{height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-bottom:4px}
+.stat .bar i{display:block;height:100%;width:100%;transition:width .15s linear}
+#st-o2 .bar i{background:linear-gradient(90deg,#2fb8ff,#9eefff)}
+#st-fuel .bar i{background:linear-gradient(90deg,#ffb02e,#ffe08a)}
+#st-suit .bar i{background:linear-gradient(90deg,#3ddc84,#b6ffcf)}
+.stat.warn b{color:var(--warn)}
+.stat.crit{border-color:rgba(255,90,90,.7)}
+.stat.crit b{color:var(--bad);animation:blink .55s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+#st-debt b{color:#ff9d8a}
+#st-wallet b{color:#9dffc4}
+
+#rpanel{position:absolute;right:10px;top:70px;width:292px;display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 140px);overflow:hidden}
+#rpanel section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12.5px;line-height:1.5}
+#rpanel h4{font-size:11px;letter-spacing:.08em;color:var(--scan);margin-bottom:4px;display:flex;justify-content:space-between;align-items:center}
+#rpanel h4 span{color:var(--dim);font-weight:500;letter-spacing:0}
+#rpanel .row{display:flex;justify-content:space-between;gap:8px}
+#rpanel .row span:last-child{font-family:var(--mono);text-align:right}
+#rpanel .muted{color:var(--dim)}
+#rp-scan.on{border-color:rgba(95,212,255,.65);box-shadow:0 0 14px rgba(95,212,255,.18) inset}
+#rp-scan.on h4 span{color:var(--scan)}
+.chip{display:inline-block;padding:0 6px;border-radius:3px;font-size:11px;font-weight:700;margin-right:3px}
+.chip.F{background:rgba(255,138,60,.18);color:var(--furn);border:1px solid rgba(255,138,60,.45)}
+.chip.P{background:rgba(125,255,154,.14);color:var(--proc);border:1px solid rgba(125,255,154,.4)}
+.chip.B{background:rgba(106,168,255,.16);color:var(--barge);border:1px solid rgba(106,168,255,.45)}
+.haz{display:flex;gap:6px;align-items:flex-start;margin:1px 0}
+.haz.ok{color:var(--dim)} .haz.hot{color:var(--bad);font-weight:700} .haz.warn{color:var(--warn)}
+#rp-task{border-color:rgba(255,210,90,.45)}
+#rp-task h4{color:var(--warn)}
+.bigwarn{color:var(--bad);font-weight:700}
+
+#toasts{position:absolute;left:12px;top:78px;width:360px;display:flex;flex-direction:column;gap:4px}
+.toast{background:var(--panel);border-left:3px solid var(--scan);padding:5px 9px;font-size:12.5px;border-radius:0 5px 5px 0;
+  animation:tin .25s ease-out;transition:opacity .6s, transform .6s}
+.toast.good{border-left-color:var(--good)} .toast.bad{border-left-color:var(--bad)} .toast.warn{border-left-color:var(--warn)}
+.toast.cr{border-left-color:#9dffc4;font-family:var(--mono)}
+.toast.out{opacity:0;transform:translateX(-20px)}
+@keyframes tin{from{opacity:0;transform:translateX(-14px)}}
+
+#prompt{position:absolute;left:50%;bottom:86px;transform:translateX(-50%);background:var(--panel2);border:1px solid rgba(255,210,90,.5);
+  padding:7px 14px;border-radius:6px;font-size:13.5px;white-space:nowrap}
+#prompt kbd,.kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid rgba(255,255,255,.4);border-bottom-width:2px;border-radius:4px;
+  font:700 11.5px/18px var(--mono);text-align:center;background:rgba(255,255,255,.06);margin:0 2px}
+#alert{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-size:34px;font-weight:800;letter-spacing:.04em;text-align:center;
+  text-shadow:0 0 18px rgba(0,0,0,.9),0 0 30px currentColor;opacity:0;transition:opacity .3s;white-space:nowrap}
+#alert.show{opacity:1}
+#alert small{display:block;font-size:15px;font-weight:600;letter-spacing:0;opacity:.85;margin-top:4px}
+#countdown{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:rgba(60,0,0,.75);border:1px solid var(--bad);
+  color:#ffd0d0;padding:6px 16px;border-radius:6px;font:700 18px var(--mono);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 22px rgba(255,60,60,.7)}}
+#toolbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;align-items:stretch}
+.tb{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 11px;font-size:12px;color:var(--dim);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tb.on{color:var(--txt);border-color:rgba(255,154,60,.7);box-shadow:0 0 10px rgba(255,154,60,.25) inset}
+.tb.on.pierce{border-color:rgba(255,90,90,.75);box-shadow:0 0 10px rgba(255,90,90,.25) inset}
+.tb.scan.on{border-color:rgba(95,212,255,.75);box-shadow:0 0 10px rgba(95,212,255,.25) inset}
+#keys{position:absolute;left:12px;bottom:14px;font-size:11px;color:var(--dim);background:rgba(5,10,18,.6);padding:5px 9px;border-radius:5px;max-width:calc(50vw - 300px);line-height:1.55}
+@media (max-width:1180px){#keys{display:none}}
+#savedot{position:absolute;right:14px;bottom:14px;font-size:11px;color:var(--dim);opacity:0;transition:opacity .4s}
+#savedot.show{opacity:1}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s;z-index:15}
+
+/* ───────── Overlays ───────── */
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,5,10,.74);z-index:20;pointer-events:auto}
+.win{background:linear-gradient(180deg,rgba(14,25,40,.97),rgba(7,13,22,.97));border:1px solid rgba(120,190,255,.3);border-radius:10px;
+  box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.03) inset;max-height:92vh;overflow:auto}
+.btn{background:linear-gradient(#1c2c40,#132133);border:1px solid rgba(120,190,255,.35);color:var(--txt);padding:9px 16px;border-radius:6px;
+  font-weight:600;font-size:13.5px;cursor:pointer;transition:filter .12s, transform .08s}
+.btn:hover{filter:brightness(1.25)} .btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed;filter:none}
+.btn.primary{background:linear-gradient(#ffa64d,#d9661c);color:#1d0e02;border-color:#ffc08a}
+.btn.danger{background:linear-gradient(#5a1f1f,#3a1212);border-color:rgba(255,110,110,.5)}
+.btn.small{padding:5px 10px;font-size:12px}
+
+#title{background:radial-gradient(ellipse at 50% 40%,rgba(5,12,24,.25),rgba(2,4,9,.85));flex-direction:column}
+#title .logo{text-align:center;margin-bottom:26px}
+#title .logo .en{font:800 15px var(--mono);letter-spacing:.55em;color:var(--plasma);margin-bottom:10px;text-shadow:0 0 14px rgba(255,154,60,.6)}
+#title .logo h1{font-size:54px;font-weight:900;letter-spacing:.04em;background:linear-gradient(180deg,#fff,#9fc6ee);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 18px rgba(80,170,255,.35))}
+#title .logo .sub{margin-top:10px;color:#a9c3df;font-size:15px}
+#title .story{max-width:640px;font-size:14px;line-height:1.85;color:#b9cde3;background:rgba(6,12,22,.72);border:1px solid var(--line);border-radius:8px;padding:16px 20px;margin-bottom:22px}
+#title .story b{color:#ffcf9e}
+#title .menu{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#title .note{margin-top:18px;font-size:12px;color:var(--dim);text-align:center;line-height:1.7}
+#title .err{color:var(--bad);font-size:13px;margin-top:10px}
+
+#help .win{width:min(900px,94vw);padding:22px 26px}
+#help h2{font-size:20px;margin-bottom:12px}
+#help .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+#help h3{font-size:13px;color:var(--scan);letter-spacing:.06em;margin:10px 0 6px}
+#help table{width:100%;border-collapse:collapse;font-size:13px}
+#help td{padding:3px 4px;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.05)}
+#help td:first-child{white-space:nowrap;width:1%;padding-right:10px}
+#help p,#help li{font-size:13px;line-height:1.65;color:#bcd0e6}
+#help ul{padding-left:18px}
+
+#pause .win{width:min(420px,92vw);padding:22px 24px;display:flex;flex-direction:column;gap:10px}
+#pause h2{font-size:20px;margin-bottom:4px}
+.slider{display:flex;align-items:center;gap:10px;font-size:13px}
+.slider label{width:80px;color:var(--dim)}
+.slider input{flex:1;accent-color:var(--plasma)}
+
+#pod .win{width:min(1120px,96vw);padding:0;display:flex;flex-direction:column}
+.podhead{padding:16px 22px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.podhead h2{font-size:21px}
+.podhead .sub{color:var(--dim);font-size:13px;margin-top:3px}
+.money{display:flex;gap:16px;font-family:var(--mono);font-size:14px}
+.money div{text-align:right} .money small{display:block;font-family:inherit;color:var(--dim);font-size:11px}
+.tabs{display:flex;gap:2px;padding:8px 18px 0;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:none;color:var(--dim);padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--txt);border-bottom-color:var(--plasma)}
+.tabbody{padding:16px 22px;min-height:340px;max-height:58vh;overflow:auto}
+.podfoot{padding:12px 22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.podfoot .btns{display:flex;gap:8px;flex-wrap:wrap}
+.ledger{width:100%;max-width:640px;border-collapse:collapse;font-size:14px}
+.ledger td{padding:6px 6px;border-bottom:1px solid rgba(255,255,255,.06)}
+.ledger td:last-child{text-align:right;font-family:var(--mono)}
+.ledger tr.sum td{font-weight:800;border-top:2px solid rgba(255,255,255,.18);border-bottom:none;font-size:15px}
+.pos{color:var(--good)} .neg{color:#ff8f8f} .note{color:var(--dim);font-size:12.5px;line-height:1.6}
+.settle-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px}
+.card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:12px 14px}
+.card h3{font-size:13px;color:var(--scan);margin-bottom:8px;letter-spacing:.05em}
+.debtbar{height:10px;background:rgba(255,255,255,.07);border-radius:5px;overflow:hidden;margin:6px 0}
+.debtbar i{display:block;height:100%;background:linear-gradient(90deg,#6dffa8,#2fb8ff)}
+
+.rgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.rcol h3{font-size:13px;color:var(--scan);margin-bottom:8px;text-align:center;letter-spacing:.05em}
+.node{border:1px solid rgba(120,190,255,.22);border-radius:7px;padding:8px 10px;margin-bottom:8px;background:rgba(255,255,255,.025);cursor:pointer;position:relative;transition:border-color .12s, background .12s}
+.node .nm{font-weight:700;font-size:13px}
+.node .ds{font-size:11.5px;color:#a9bfd6;margin:3px 0 5px;line-height:1.45}
+.node .ct{font:600 12px var(--mono);color:#ffd9a8}
+.node.owned{border-color:rgba(109,255,168,.6);background:rgba(109,255,168,.07);cursor:default}
+.node.owned .ct{color:var(--good)}
+.node.locked{opacity:.42;cursor:not-allowed}
+.node.avail:hover{border-color:rgba(255,154,60,.8);background:rgba(255,154,60,.07)}
+.node.poor .ct{color:#ff8f8f}
+.node .tier{position:absolute;right:8px;top:7px;font:700 10px var(--mono);color:var(--dim)}
+
+.clist{width:100%;border-collapse:collapse;font-size:13px}
+.clist th{text-align:left;color:var(--dim);font-weight:600;font-size:11.5px;padding:5px 6px;border-bottom:1px solid var(--line)}
+.clist td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.05)}
+.clist tr.cur td{background:rgba(255,154,60,.08)}
+.clist tr.done td{color:#9bb0c6}
+.clist tr.lock td{opacity:.45}
+.clist .bar{display:inline-block;width:80px;height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:6px}
+.clist .bar i{display:block;height:100%;background:var(--good)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats .card div{display:flex;justify-content:space-between;font-size:13px;padding:2px 0}
+.stats .card div span:last-child{font-family:var(--mono)}
+
+#ending .win{width:min(720px,94vw);padding:28px 30px;text-align:center}
+#ending h2{font-size:30px;margin-bottom:10px}
+#ending p{color:#bcd0e6;line-height:1.8;margin-bottom:16px}
+#confirm .win{width:min(440px,92vw);padding:20px 22px}
+#confirm p{margin-bottom:16px;line-height:1.6}
+#confirm .btns{display:flex;gap:8px;justify-content:flex-end}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fade"></div>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="stat" id="st-o2"><label>산소 잔량</label><div class="bar"><i></i></div><b>—</b></div>
+    <div class="stat" id="st-fuel"><label>RCS 연료</label><div class="bar"><i></i></div><b>—</b></div>
+    <div class="stat" id="st-suit"><label>우주복 내구도</label><div class="bar"><i></i></div><b>—</b></div>
+    <div class="stat" id="st-ship"><label>선박 잔존 가치</label><b>—</b></div>
+    <div class="stat" id="st-prog"><label>수거 완료율</label><b>—</b></div>
+    <div class="stat" id="st-debt"><label>잔여 채무</label><b>—</b></div>
+    <div class="stat" id="st-wallet"><label>보유 크레딧</label><b>—</b></div>
+    <div class="stat" id="st-shift"><label>교대</label><b>—</b></div>
+  </div>
+  <div id="countdown" class="hidden"></div>
+  <div id="rpanel">
+    <section id="rp-contract"><h4>현재 계약 <span id="rp-idx"></span></h4><div id="rp-ship"></div></section>
+    <section id="rp-scan"><h4>X-RAY 스캐너 <span id="rp-scanstate">OFF · T</span></h4><div id="rp-target"></div></section>
+    <section id="rp-haz"><h4>위험 요소</h4><div id="rp-hazlist"></div></section>
+    <section id="rp-task" class="hidden"><h4>작업 지시</h4><div id="rp-tasktext"></div></section>
+  </div>
+  <div id="toasts"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="alert"></div>
+  <div id="toolbar">
+    <div class="tb" id="tb-line"><span class="kbd">1</span>선 절단</div>
+    <div class="tb" id="tb-pierce"><span class="kbd">2</span>점 관통</div>
+    <div class="tb scan" id="tb-scan"><span class="kbd">T</span>스캐너</div>
+    <div class="tb" id="tb-teth"><span class="kbd">F</span>테더 <b id="tb-tethn">0/2</b></div>
+    <div class="tb" id="tb-grab"><span class="kbd">RMB</span>중력 집게</div>
+  </div>
+  <div id="keys">WASD 추진 · Shift 부스트 · Space 제동 · 좌클릭 절단 · 우클릭 집게(+좌클릭 투척) · Q 모드 · F 테더 · X 테더 해제 · T 스캐너 · E 상호작용 · C(길게) 클램프 해제 · H 도움말 · Esc 일시정지</div>
+  <div id="savedot">● 자동 저장됨</div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="logo">
+    <div class="en">ORBITAL RECLAIM 42</div>
+    <h1>오비탈 리클레임 42</h1>
+    <div class="sub">궤도 인양 노동자의 무중력 분해 & 채무 청산 시뮬레이터</div>
+  </div>
+  <div class="story">
+    지구 저궤도 400km, 고철 처리 궤도 시설 <b>'오비탈 리클레임 42'</b>.<br>
+    우주복 대여료, 궤도 운송비, 훈련비, 그리고 '고용 계약금'. 당신이 서명한 서류 끝에는 <b>12억 크레딧</b>의 채무가 적혀 있었다.
+    채권자는 이 시설을 소유한 <b>코바스 궤도 재생 공사</b>. 이자는 교대마다 붙는다.<br>
+    플라즈마 커터 하나, 중력 집게 하나. 버려진 화물선과 탐사선, 퇴역 군함을 한 조각씩 잘라 용광로와 처리기, 바지선에 밀어 넣어라.
+    자유는 그 끝에 있다.
+  </div>
+  <div class="menu">
+    <button class="btn primary" id="btn-continue">이어하기</button>
+    <button class="btn" id="btn-new">새 계약 시작</button>
+    <button class="btn" id="btn-help-title">조작법</button>
+  </div>
+  <div class="err hidden" id="title-err"></div>
+  <div class="note">모든 진행(30척 해체 현황·채무·연구·통계)은 브라우저 LocalStorage에 실시간 자동 저장됩니다.<br>사운드는 첫 클릭 이후 재생됩니다 · 헤드폰 권장</div>
+</div>
+
+<div id="help" class="overlay hidden">
+  <div class="win">
+    <h2>작업 매뉴얼 — 오비탈 리클레임 42</h2>
+    <div class="cols">
+      <div>
+        <h3>기동 & 장비</h3>
+        <table>
+          <tr><td><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span></td><td>RCS 추진 (진공에는 마찰이 없다 — 관성을 기억할 것)</td></tr>
+          <tr><td><span class="kbd">Shift</span></td><td>부스트 추진 (연료 소모 증가)</td></tr>
+          <tr><td><span class="kbd">Space</span></td><td>관성 제동</td></tr>
+          <tr><td>마우스</td><td>조준</td></tr>
+          <tr><td>좌클릭</td><td>플라즈마 커터 — 선 절단: 누른 채 드래그 / 점 관통: 클릭</td></tr>
+          <tr><td><span class="kbd">Q</span> <span class="kbd">1</span><span class="kbd">2</span></td><td>커터 모드 전환 (선 절단 ↔ 점 관통)</td></tr>
+          <tr><td>우클릭(유지)</td><td>중력 집게로 붙잡기 · 휠로 거리 조절</td></tr>
+          <tr><td>집게 중 좌클릭</td><td>반작용 슬링 투척 (당신도 반대로 밀려난다)</td></tr>
+          <tr><td><span class="kbd">F</span></td><td>테더: 조각에 걸고 → 다시 F로 수거 구역/조각/허공에 연결 (자동 견인)</td></tr>
+          <tr><td><span class="kbd">X</span></td><td>마지막 테더 해제 / 대기 중 테더 취소</td></tr>
+          <tr><td><span class="kbd">T</span></td><td>X-RAY 스캐너: 가압 구역·전선관·연료 파이프·볼트 투시</td></tr>
+          <tr><td><span class="kbd">E</span></td><td>상호작용 — 감압 밸브(길게), 에어록 도어, 산소 캔, 거주 포드 보급</td></tr>
+          <tr><td><span class="kbd">Enter</span></td><td>거주 포드 근처에서 교대 종료 & 정산</td></tr>
+          <tr><td><span class="kbd">C</span>(길게)</td><td>도킹 클램프 해제 — 고정된 선체 골격을 움직일 수 있게 된다</td></tr>
+          <tr><td>휠</td><td>카메라 줌</td></tr>
+          <tr><td><span class="kbd">M</span> / <span class="kbd">Esc</span></td><td>음소거 / 일시정지</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>3대 수거 구역 — 오분류는 소각 손실 + 오염 처리비</h3>
+        <p><span class="chip F">용광로</span> 나노 합금 외벽, 강화 장갑판, 에어록 도어, 밸브 패널, 추진 노즐<br>
+           <span class="chip P">처리기</span> 탄소 나노튜브 구조 프레임, 도킹 클램프 프레임<br>
+           <span class="chip B">바지선</span> 온전한 부품 — 컴퓨터 랙, 콕핏 좌석, 화물 컨테이너, 전력 셀, 산소 캔, 연료 탱크, 핵융합로</p>
+        <h3>위험 작업 수칙</h3>
+        <ul>
+          <li><b>가압 선실</b>의 벽을 그대로 자르면 <b>폭발적 감압</b> — 파편이 비산하고 당신은 튕겨 나가며 산소가 샌다. 빨간 <b>감압 밸브</b> 근처에서 <span class="kbd">E</span>를 길게 눌러 먼저 감압할 것.</li>
+          <li>부품은 주황색 <b>볼트</b>로 고정되어 있다. 선 절단으로는 끊을 수 없다 — <b>점 관통</b> 모드로 볼트를 끊어라. 빔이 부품에 닿으면 손상된다.</li>
+          <li><b>전선관</b>은 전력 셀이 연결된 동안 살아 있다(감전). 전력 셀부터 떼어내라.</li>
+          <li><b>연료 파이프</b>를 선 절단하면 화염 폭발. 점 관통은 파이프를 압착 절단하므로 안전하다.</li>
+          <li><b>연료 탱크·전력 셀·핵융합로</b>에 빔을 대면 과열 경보 후 폭발한다.</li>
+          <li><b>핵융합로</b>는 냉각선(청록 연결부)을 하나라도 끊는 순간 <b>융해 카운트다운</b>이 시작된다. 시간 내에 바지선으로 인양할 것. 근처에선 방사선 피폭.</li>
+        </ul>
+        <h3>교대 & 채무</h3>
+        <p>교대는 10분. 거주 포드로 돌아와 <span class="kbd">Enter</span>로 조기 종료할 수도 있다. 정산 시 수익의 25%가 채무에 강제 상환되고, 남은 채무에는 이자가 붙는다. 남은 크레딧으로 24종 장비를 연구하라.
+        선박의 70% 이상을 처리하면 다음 계약 선박을 호출할 수 있다.</p>
+      </div>
+    </div>
+    <div style="text-align:right;margin-top:14px"><button class="btn primary" id="btn-help-close">확인</button></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="win">
+    <h2>일시정지</h2>
+    <div class="slider"><label>마스터</label><input type="range" id="vol-master" min="0" max="100"></div>
+    <div class="slider"><label>음악</label><input type="range" id="vol-music" min="0" max="100"></div>
+    <div class="slider"><label>효과음</label><input type="range" id="vol-sfx" min="0" max="100"></div>
+    <button class="btn primary" id="btn-resume">작업 재개</button>
+    <button class="btn" id="btn-help-pause">조작법</button>
+    <button class="btn" id="btn-abort">교대 조기 종료 (긴급 귀환)</button>
+    <button class="btn" id="btn-title">저장 후 타이틀로</button>
+  </div>
+</div>
+
+<div id="pod" class="overlay hidden">
+  <div class="win">
+    <div class="podhead">
+      <div><h2 id="pod-title">거주 포드 HAB-42</h2><div class="sub" id="pod-sub"></div></div>
+      <div class="money" id="pod-money"></div>
+    </div>
+    <div class="tabs" id="pod-tabs">
+      <button data-tab="settle" class="on">교대 정산</button>
+      <button data-tab="research">연구 개발 (24)</button>
+      <button data-tab="contracts">계약 보드 (30척)</button>
+      <button data-tab="stats">수거 통계</button>
+    </div>
+    <div class="tabbody" id="pod-body"></div>
+    <div class="podfoot">
+      <div class="btns">
+        <button class="btn small" id="btn-pay10">채무 10% 상환</button>
+        <button class="btn small" id="btn-pay50">보유액 50% 상환</button>
+        <button class="btn small" id="btn-payall">보유액 전액 상환</button>
+      </div>
+      <div class="btns">
+        <button class="btn" id="btn-nextship">다음 선박 호출</button>
+        <button class="btn primary" id="btn-start">다음 교대 시작 ▶</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ending" class="overlay hidden">
+  <div class="win">
+    <h2 id="end-title">채무 청산</h2>
+    <p id="end-text"></p>
+    <div class="stats" id="end-stats" style="text-align:left;margin-bottom:18px"></div>
+    <button class="btn primary" id="btn-end-continue">계속 인양 (자유 계약)</button>
+  </div>
+</div>
+
+<div id="confirm" class="overlay hidden">
+  <div class="win">
+    <p id="confirm-text"></p>
+    <div class="btns"><button class="btn" id="confirm-no">취소</button><button class="btn danger" id="confirm-yes">확인</button></div>
+  </div>
+</div>
+<script>
+'use strict';
+/* =====================================================================
+   오비탈 리클레임 42 — 궤도 인양 & 무중력 분해 물리 시뮬레이터
+   단일 파일 · 순수 Canvas2D / Vanilla JS / Web Audio API
+   ===================================================================== */
+
+// ───────────────────────── 기본 상수 · 유틸 ─────────────────────────
+const T = 20;                       // 타일 1칸 = 20 월드 단위
+const SAVE_KEY = 'orbitalReclaim42.save.v1';
+const SHIFT_LEN = 600;              // 교대 시간(초)
+const START_DEBT = 1200000000;      // 12억 크레딧
+const INTEREST = 0.0012;            // 교대당 이자율
+const GARNISH = 0.25;               // 수익 강제 상환율
+const SHIP_POS = { x: 0, y: -120 };
+const POD = { x: -1260, y: 200, r: 62 };
+const FIELD = { x0: -1550, x1: 1550, y0: -900, y1: 1000 };
+const ZONES = [
+  { key: 'F', name: '용광로', en: 'FURNACE', x0: -930, x1: -330, y0: 560, y1: 790, color: '#ff8a3c', rgb: '255,138,60', desc: '외벽·장갑·도어·밸브·노즐' },
+  { key: 'P', name: '처리기', en: 'PROCESSOR', x0: -290, x1: 290, y0: 560, y1: 790, color: '#7dff9a', rgb: '125,255,154', desc: '탄소 나노튜브 프레임·클램프' },
+  { key: 'B', name: '바지선', en: 'BARGE', x0: 330, x1: 930, y0: 560, y1: 790, color: '#6aa8ff', rgb: '106,168,255', desc: '온전한 부품 (컴퓨터·좌석·화물·탱크·원자로)' },
+];
+const ZMAP = { F: ZONES[0], P: ZONES[1], B: ZONES[2] };
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hash2(i, j) {
+  let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function fmtCr(n) {
+  const neg = n < 0; n = Math.abs(n);
+  let s;
+  if (n >= 1e8) s = (n / 1e8).toFixed(n >= 1e10 ? 1 : 2) + '억';
+  else if (n >= 1e4) s = Math.round(n / 1e4).toLocaleString('ko-KR') + '만';
+  else s = Math.round(n).toLocaleString('ko-KR');
+  return (neg ? '−' : '') + '₡' + s;
+}
+function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+const $ = id => document.getElementById(id);
+
+// ───────────────────────── 재질 정의 ─────────────────────────
+const M = { NONE: 0, HULL: 1, ARMOR: 2, FRAME: 3, DOOR: 4, VALVE: 5, CLAMP: 6, NOZZLE: 7,
+  COMPUTER: 8, SEAT: 9, CRATE: 10, BATTERY: 11, O2CAN: 12, FUELTANK: 13, REACTOR: 14 };
+const MAT = [];
+MAT[M.NONE]     = { name: '없음', short: '-', dest: null, mass: 0, val: 0 };
+MAT[M.HULL]     = { name: '나노 합금 외벽', short: '외벽', dest: 'F', mass: 1.0, val: 16000 };
+MAT[M.ARMOR]    = { name: '강화 장갑판', short: '장갑', dest: 'F', mass: 2.0, val: 36000 };
+MAT[M.FRAME]    = { name: '탄소 나노튜브 프레임', short: '프레임', dest: 'P', mass: 0.7, val: 21000 };
+MAT[M.DOOR]     = { name: '에어록 도어', short: '도어', dest: 'F', mass: 1.2, val: 26000 };
+MAT[M.VALVE]    = { name: '감압 밸브 패널', short: '밸브', dest: 'F', mass: 1.0, val: 24000 };
+MAT[M.CLAMP]    = { name: '도킹 클램프 프레임', short: '클램프', dest: 'P', mass: 0.9, val: 30000 };
+MAT[M.NOZZLE]   = { name: '추진 노즐', short: '노즐', dest: 'F', mass: 1.6, val: 52000 };
+MAT[M.COMPUTER] = { name: '컴퓨터 랙', short: '컴퓨터', dest: 'B', mass: 0.8, val: 140000, comp: true };
+MAT[M.SEAT]     = { name: '콕핏 좌석', short: '좌석', dest: 'B', mass: 0.6, val: 115000, comp: true };
+MAT[M.CRATE]    = { name: '화물 컨테이너', short: '화물', dest: 'B', mass: 1.1, val: 90000, comp: true };
+MAT[M.BATTERY]  = { name: '전력 셀', short: '전력 셀', dest: 'B', mass: 1.0, val: 240000, comp: true, hazard: 'battery' };
+MAT[M.O2CAN]    = { name: '산소 캔', short: '산소 캔', dest: 'B', mass: 0.5, val: 55000, comp: true, hazard: 'o2' };
+MAT[M.FUELTANK] = { name: '연료 탱크', short: '연료 탱크', dest: 'B', mass: 1.4, val: 120000, comp: true, hazard: 'fuel' };
+MAT[M.REACTOR]  = { name: '핵융합로', short: '핵융합로', dest: 'B', mass: 3.0, val: 750000, comp: true, hazard: 'reactor' };
+const DEST = { F: { name: '용광로', color: '#ff8a3c' }, P: { name: '처리기', color: '#7dff9a' }, B: { name: '바지선', color: '#6aa8ff' } };
+const BT = { NONE: 0, WELD: 1, REINF: 2, BOLT: 3, INTERNAL: 4, COOLANT: 5 };
+const OV = { WIRE: 1, PIPE: 2 };
+
+// ───────────────────────── 메가코프 · 30척 선박 ─────────────────────────
+const CORPS = [
+  { name: '헬리오스 화물운송', tag: 'HFS', color: '#ffb347', mult: 1.0,
+    desc: '태양계 내 저가 화물 노선. 정비 기록은 늘 "해당 없음".' },
+  { name: '노바텍 심우주 연구소', tag: 'NRV', color: '#7fd8ff', mult: 1.12,
+    desc: '연구 장비는 비싸고, 버려진 탐사선 안에는 아직 데이터가 살아 있다.' },
+  { name: '칼데라 채굴 연합', tag: 'CMV', color: '#ff7a5c', mult: 1.08,
+    desc: '소행성대 채굴·정유선. 연료 계통이 거미줄처럼 얽혀 있다.' },
+  { name: '아이언베일 방위산업', tag: 'IVS', color: '#c3cedd', mult: 1.25,
+    desc: '퇴역 군함. 강화 장갑과 불안정한 핵융합로가 기다린다.' },
+];
+const SHIP_NAMES = [
+  ['새벽 종달새', '연락 셔틀'], ['느린 강물', '경화물선'], ['일곱 번째 보리', '경화물선'], ['녹슨 약속', '화물선'],
+  ['회색 고래', '화물선'], ['마지막 배달', '컨테이너선'], ['북극성 상인', '컨테이너선'], ['헬리오스의 등', '대형 컨테이너선'],
+  ['호기심 3호', '과학 탐사선'], ['고요한 렌즈', '관측선'], ['파란 귀', '전파 탐사선'], ['유로파 시료선', '시료 회수선'],
+  ['칼립소', '심우주 탐사선'], ['안개 속 정원', '생물 연구선'], ['지평선 너머', '심우주 탐사선'],
+  ['철광 두더지', '채굴선'], ['검은 위장', '정유선'], ['붉은 송곳', '채굴선'], ['소행성 사냥꾼', '중채굴선'],
+  ['끓는 솥', '정유선'], ['바위 먹는 자', '중채굴선'], ['칼데라의 심장', '모함급 정유선'],
+  ['침묵의 창', '호위함'], ['재의 맹세', '호위함'], ['강철 과부', '구축함'], ['흑요석 방패', '구축함'],
+  ['겨울 망치', '경순양함'], ['끝없는 경계', '경순양함'], ['철의 장막', '중순양함'], ['아이언베일', '기함급 순양함'],
+];
+function shipInfo(index) {
+  let corp, name, cls;
+  if (index < 30) {
+    corp = index < 8 ? 0 : index < 15 ? 1 : index < 22 ? 2 : 3;
+    [name, cls] = SHIP_NAMES[index];
+  } else {
+    corp = Math.floor(mulberry32(index * 131)() * 4);
+    name = '무명 폐선 #' + (index + 1); cls = '자유 계약';
+  }
+  const c = CORPS[corp];
+  return { corp, name: c.tag + ' ' + name, cls, corpName: c.name, color: c.color };
+}
+
+// ───────────────────────── 24종 연구 ─────────────────────────
+const UPGRADES = [
+  { id: 'A1', br: 0, name: '산소 탱크 확장 I', desc: '산소 최대치 +60초', cost: 600e3 },
+  { id: 'A2', br: 0, name: '산소 효율화 필터', desc: '산소 소모 −20%', cost: 2.5e6, req: 'A1' },
+  { id: 'A3', br: 0, name: '강화 우주복 라이너', desc: '우주복 내구도 +40, 충돌 피해 −30%', cost: 7e6, req: 'A2' },
+  { id: 'A4', br: 0, name: '방사능 차폐 장갑', desc: '방사선 피폭 −65%', cost: 16e6, req: 'A3' },
+  { id: 'A5', br: 0, name: '산소 탱크 확장 II', desc: '산소 최대치 +90초', cost: 32e6, req: 'A4' },
+  { id: 'A6', br: 0, name: '감압 안정 하네스', desc: '폭발·감압 충격과 피해 −50%, 산소 누출 −50%', cost: 60e6, req: 'A5' },
+  { id: 'B1', br: 1, name: '고성능 분사 노즐', desc: 'RCS 추진력 +30%', cost: 600e3 },
+  { id: 'B2', br: 1, name: 'RCS 연료 탱크 확장', desc: '연료 용량 +50%', cost: 2.5e6, req: 'B1' },
+  { id: 'B3', br: 1, name: '관성 댐퍼', desc: '제동 효율 2배, 제동 연료 −40%', cost: 7e6, req: 'B2' },
+  { id: 'B4', br: 1, name: '연료 재순환기', desc: '추진 연료 소모 −30%', cost: 16e6, req: 'B3' },
+  { id: 'B5', br: 1, name: '애프터버너 부스터', desc: 'Shift 부스트 추진력 +35%', cost: 32e6, req: 'B4' },
+  { id: 'B6', br: 1, name: '궤도 귀환 비컨', desc: 'B키: 거주 포드로 즉시 견인 귀환 (연료 10%)', cost: 60e6, req: 'B5' },
+  { id: 'C1', br: 2, name: '플라즈마 집속 렌즈', desc: '선 절단 출력 +35%', cost: 600e3 },
+  { id: 'C2', br: 2, name: '빔 사거리 확장', desc: '커터 사거리 +40%', cost: 2.5e6, req: 'C1' },
+  { id: 'C3', br: 2, name: '원자 커터 빔 분할기', desc: '절단 폭(커프) +50% — 한 번에 더 넓게', cost: 7e6, req: 'C2' },
+  { id: 'C4', br: 2, name: '고출력 플라즈마 코어', desc: '강화 장갑 용접선을 정상 속도로 절단', cost: 16e6, req: 'C3' },
+  { id: 'C5', br: 2, name: '관통 펄스 충전기', desc: '관통 재사용 −50%, 관통 반경 +35%', cost: 32e6, req: 'C4' },
+  { id: 'C6', br: 2, name: '위험물 안전 차단기', desc: '빔이 위험물에 닿으면 자동 차단', cost: 60e6, req: 'C5' },
+  { id: 'D1', br: 3, name: '중력 집게 인장력 I', desc: '집게 인장력 +60%', cost: 600e3 },
+  { id: 'D2', br: 3, name: '테더 슬롯 확장', desc: '테더 동시 연결 +2', cost: 2.5e6, req: 'D1' },
+  { id: 'D3', br: 3, name: '집게 사거리 확장', desc: '집게·테더 사거리 +40%', cost: 7e6, req: 'D2' },
+  { id: 'D4', br: 3, name: '중력 집게 인장력 II', desc: '집게 인장력 2배, 슬링 투척 +50%', cost: 16e6, req: 'D3' },
+  { id: 'D5', br: 3, name: '고장력 테더 케이블', desc: '테더 견인력·감기 속도 2배, 테더 +2', cost: 32e6, req: 'D4' },
+  { id: 'D6', br: 3, name: '인양 시장 라이선스', desc: '모든 판매 가치 +10%', cost: 60e6, req: 'D5' },
+];
+const BRANCHES = ['생명 유지', 'RCS 기동', '플라즈마 커터', '집게 · 테더'];
+
+// ───────────────────────── 전역 상태 ─────────────────────────
+let G = null;      // 영구 진행 상태 (세이브 대상)
+let S = null;      // 현재 선박 (작업 중인 월드)
+let P = null;      // 플레이어
+let ST = null;     // 업그레이드 반영 능력치
+const has = id => !!(G && G.upgrades[id]);
+function computeStats() {
+  ST = {
+    o2Max: 180 + (has('A1') ? 60 : 0) + (has('A5') ? 90 : 0),
+    o2Rate: has('A2') ? 0.8 : 1,
+    suitMax: has('A3') ? 140 : 100,
+    impactMul: has('A3') ? 0.7 : 1,
+    radMul: has('A4') ? 0.35 : 1,
+    blastMul: has('A6') ? 0.5 : 1,
+    thrust: 300 * (has('B1') ? 1.3 : 1),
+    fuelMax: has('B2') ? 150 : 100,
+    brake: has('B3') ? 2 : 1, brakeFuel: has('B3') ? 0.6 : 1,
+    fuelRate: has('B4') ? 0.7 : 1,
+    boost: has('B5') ? 2.4 : 1.8,
+    cutPow: 2.4 * (has('C1') ? 1.35 : 1),
+    cutRange: 170 * (has('C2') ? 1.4 : 1),
+    kerf: 0.62 * (has('C3') ? 1.5 : 1),
+    reinf: has('C4') ? 1 : 0.22,
+    pierceCd: has('C5') ? 0.35 : 0.7,
+    pierceR: 0.5 * (has('C5') ? 1.35 : 1),
+    safety: has('C6'),
+    grabF: 1500 * (has('D1') ? 1.6 : 1) * (has('D4') ? 2 : 1),
+    grabRange: 230 * (has('D3') ? 1.4 : 1),
+    throwMul: has('D4') ? 1.5 : 1,
+    tethers: 2 + (has('D2') ? 2 : 0) + (has('D5') ? 2 : 0),
+    tetherF: has('D5') ? 2 : 1,
+    valueMul: has('D6') ? 1.1 : 1,
+  };
+}
+
+function newGameState() {
+  return {
+    v: 1, debt: START_DEBT, wallet: 0, shift: 1, shiftTime: SHIFT_LEN, shipIndex: 0,
+    upgrades: {}, contracts: [], tut: 0, freed: false, endingShown: false,
+    ledger: newLedger(),
+    stats: { shifts: 0, shipsDone: 0, tilesF: 0, tilesP: 0, tilesB: 0, wrong: 0, earned: 0, lost: 0, paid: 0,
+      interest: 0, explosions: 0, decomps: 0, rescues: 0, meltdowns: 0, reactors: 0, playTime: 0, cuts: 0, throws: 0 },
+    settings: { master: 80, music: 55, sfx: 80, muted: false },
+    lastReport: null,
+  };
+}
+function newLedger() { return { income: 0, loss: 0, penalty: 0, supplies: 0, rescue: 0, bonus: 0, tiles: 0, wrong: 0 }; }
+
+// ───────────────────────── 오디오 엔진 ─────────────────────────
+const AU = {
+  ctx: null, master: null, sfx: null, mus: null, noise: null, reverb: null, loops: {}, ready: false, lastClunk: 0,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    const ctx = this.ctx = new C();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
+    this.master = ctx.createGain(); this.master.connect(comp); comp.connect(ctx.destination);
+    this.sfx = ctx.createGain(); this.sfx.connect(this.master);
+    this.mus = ctx.createGain(); this.mus.connect(this.master);
+    const len = ctx.sampleRate * 2, nb = ctx.createBuffer(1, len, ctx.sampleRate), d = nb.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = nb;
+    this.reverb = ctx.createConvolver(); this.reverb.buffer = this.makeIR(4.8, 2.4);
+    const rv = ctx.createGain(); rv.gain.value = 0.8; this.reverb.connect(rv); rv.connect(this.master);
+    this.setupLoops();
+    this.applyVolume();
+    this.ready = true;
+    Music.start();
+  },
+  makeIR(sec, decay) {
+    const ctx = this.ctx, len = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  },
+  applyVolume() {
+    if (!this.ctx || !G) return;
+    const s = G.settings, t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(s.muted ? 0 : s.master / 100, t, 0.05);
+    this.mus.gain.setTargetAtTime(s.music / 100 * 0.9, t, 0.05);
+    this.sfx.gain.setTargetAtTime(s.sfx / 100, t, 0.05);
+  },
+  noiseSrc() { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; s.loopStart = Math.random(); return s; },
+  setupLoops() {
+    const ctx = this.ctx;
+    const mk = (name, build) => { const g = ctx.createGain(); g.gain.value = 0; g.connect(this.sfx); build(g); this.loops[name] = g; };
+    mk('thrust', g => { const n = this.noiseSrc(); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.6;
+      const h = ctx.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = 250; n.connect(f); f.connect(h); h.connect(g); n.start(); this.thrustF = f; });
+    mk('cut', g => { const n = this.noiseSrc(); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 4800; f.Q.value = 2.2; n.connect(f); f.connect(g);
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 1750; const of = ctx.createBiquadFilter(); of.type = 'bandpass'; of.frequency.value = 2600; of.Q.value = 6;
+      const og = ctx.createGain(); og.gain.value = 0.35; o.connect(of); of.connect(og); og.connect(g); o.start(); n.start(); this.cutOsc = o; this.cutF = f; });
+    mk('grab', g => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 78; const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 157;
+      const g2 = ctx.createGain(); g2.gain.value = 0.35; o.connect(g); o2.connect(g2); g2.connect(g); o.start(); o2.start(); this.grabOsc = o2; });
+    mk('breath', g => { const n = this.noiseSrc(); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 1.1;
+      const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 1900; n.connect(f); f.connect(l); l.connect(g); n.start(); this.breathF = f; });
+    mk('hiss', g => { const n = this.noiseSrc(); const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2600; n.connect(f); f.connect(g); n.start(); });
+    mk('rumble', g => { const n = this.noiseSrc(); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 140; n.connect(f); f.connect(g); n.start(); });
+  },
+  loop(name, v, tc = 0.05) { if (!this.ready) return; this.loops[name].gain.setTargetAtTime(v, this.ctx.currentTime, tc); },
+  tone(freq, dur, o = {}) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime + (o.delay || 0);
+    const osc = ctx.createOscillator(); osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(freq, t);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + dur);
+    const g = ctx.createGain(); const v = o.vol == null ? 0.2 : o.vol;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + (o.att || 0.005));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(o.dest || this.sfx);
+    if (o.rev) { const s = ctx.createGain(); s.gain.value = o.rev; g.connect(s); s.connect(this.reverb); }
+    osc.start(t); osc.stop(t + dur + 0.05);
+  },
+  burst(dur, o = {}) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime + (o.delay || 0);
+    const n = ctx.createBufferSource(); n.buffer = this.noise; n.playbackRate.value = o.rate || 1;
+    const f = ctx.createBiquadFilter(); f.type = o.ft || 'lowpass'; f.frequency.setValueAtTime(o.f0 || 1000, t);
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + dur); f.Q.value = o.q || 0.8;
+    const g = ctx.createGain(); const v = o.vol == null ? 0.3 : o.vol;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + (o.att || 0.004));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f); f.connect(g); g.connect(this.sfx);
+    if (o.rev) { const s = ctx.createGain(); s.gain.value = o.rev; g.connect(s); s.connect(this.reverb); }
+    n.start(t, Math.random()); n.stop(t + dur + 0.05);
+  },
+  // ── 효과음 ──
+  zap() { this.tone(2400, 0.14, { type: 'square', to: 180, vol: 0.09 }); this.burst(0.09, { ft: 'highpass', f0: 3000, vol: 0.18 }); this.tone(90, 0.12, { vol: 0.2, to: 50 }); },
+  shock() { for (let i = 0; i < 5; i++) this.tone(110 + Math.random() * 60, 0.07, { type: 'sawtooth', vol: 0.12, delay: i * 0.05 }); this.burst(0.35, { ft: 'bandpass', f0: 3200, q: 3, vol: 0.25 }); },
+  ping() { this.tone(1320, 1.6, { vol: 0.09, to: 1250, rev: 0.6 }); this.tone(1980, 0.9, { vol: 0.04, rev: 0.4 }); this.tone(660, 1.2, { type: 'triangle', vol: 0.06, rev: 0.5 }); },
+  unping() { this.tone(900, 0.25, { vol: 0.06, to: 400 }); },
+  explode(size = 1) {
+    this.burst(1.2 + size * 0.8, { f0: 1400, f1: 60, vol: Math.min(0.9, 0.45 + size * 0.2), rev: 0.5 });
+    this.tone(70, 0.9 + size * 0.4, { vol: 0.5, to: 28, att: 0.01 });
+    this.burst(0.25, { ft: 'highpass', f0: 1800, vol: 0.2 });
+  },
+  decomp() { this.burst(1.8, { ft: 'bandpass', f0: 3500, f1: 250, q: 0.7, vol: 0.55, att: 0.01, rev: 0.6 }); this.tone(55, 0.7, { vol: 0.45, to: 30 }); },
+  alarm() { this.tone(880, 0.12, { type: 'square', vol: 0.06 }); this.tone(660, 0.12, { type: 'square', vol: 0.06, delay: 0.14 }); },
+  klaxon() { this.tone(520, 0.4, { type: 'sawtooth', vol: 0.07, to: 380 }); },
+  geiger() { this.burst(0.012, { ft: 'highpass', f0: 2500, vol: 0.12 + Math.random() * 0.1 }); },
+  clunk(v) { const now = performance.now(); if (now - this.lastClunk < 70) return; this.lastClunk = now;
+    this.burst(0.18, { f0: 380, f1: 90, vol: Math.min(0.5, 0.06 + v * 0.0025) }); this.tone(64 + Math.random() * 20, 0.2, { vol: Math.min(0.4, 0.05 + v * 0.002), to: 40 }); },
+  vent() { this.burst(0.5, { ft: 'highpass', f0: 4000, vol: 0.12 }); },
+  click() { this.tone(1200, 0.05, { vol: 0.05, type: 'triangle' }); },
+  thump() { this.tone(90, 0.25, { vol: 0.25, to: 45 }); this.burst(0.15, { f0: 600, f1: 120, vol: 0.18 }); },
+  whoosh() { this.burst(0.35, { ft: 'bandpass', f0: 600, f1: 2400, q: 1, vol: 0.18 }); },
+  collect(z) {
+    if (z === 'F') { this.burst(1.0, { f0: 500, f1: 80, vol: 0.35, rev: 0.3 }); this.tone(110, 0.8, { vol: 0.15, type: 'sawtooth', to: 70 }); }
+    else if (z === 'P') { for (let i = 0; i < 6; i++) this.burst(0.07, { ft: 'bandpass', f0: 900 + Math.random() * 900, q: 2, vol: 0.2, delay: i * 0.07 }); }
+    else { this.tone(784, 0.6, { vol: 0.07, rev: 0.4 }); this.tone(1175, 0.8, { vol: 0.06, delay: 0.1, rev: 0.4 }); }
+    this.tone(1568, 0.25, { type: 'triangle', vol: 0.05, delay: 0.25 }); this.tone(2093, 0.4, { type: 'triangle', vol: 0.05, delay: 0.33 });
+  },
+  bad() { this.tone(220, 0.35, { type: 'square', vol: 0.06, to: 140 }); },
+  lowO2() { this.tone(1400, 0.09, { type: 'square', vol: 0.05 }); this.tone(1400, 0.09, { type: 'square', vol: 0.05, delay: 0.16 }); },
+  buy() { this.tone(660, 0.12, { type: 'triangle', vol: 0.08 }); this.tone(990, 0.2, { type: 'triangle', vol: 0.08, delay: 0.1 }); },
+};
+
+// 호흡음: 들숨·날숨 엔벨로프를 스케줄링
+const Breath = {
+  next: 0, stress: 0,
+  update(dt, stress) {
+    if (!AU.ready) return;
+    this.stress = lerp(this.stress, stress, Math.min(1, dt * 0.8));
+    const ctx = AU.ctx, now = ctx.currentTime;
+    if (now < this.next - 0.05) return;
+    const period = lerp(4.6, 1.7, this.stress), t = Math.max(now, this.next);
+    const g = AU.loops.breath.gain, f = AU.breathF.frequency, v = 0.05 + this.stress * 0.07;
+    const inh = period * 0.38, ex = period * 0.42;
+    g.cancelScheduledValues(t); g.setValueAtTime(0.0001, t);
+    f.setValueAtTime(950, t); g.linearRampToValueAtTime(v, t + inh * 0.55); g.linearRampToValueAtTime(0.0001, t + inh);
+    f.setValueAtTime(520, t + inh + 0.12); g.linearRampToValueAtTime(0.0001, t + inh + 0.12);
+    g.linearRampToValueAtTime(v * 1.25, t + inh + 0.12 + ex * 0.3); g.linearRampToValueAtTime(0.0001, t + inh + 0.12 + ex);
+    this.next = t + period;
+  },
+};
+
+// 앰비언트 기타 사운드트랙: Karplus-Strong 플럭 + 딜레이 + 리버브 + 패드
+const Music = {
+  bufs: {}, next: 0, step: 0, timer: null, delayIn: null,
+  prog: [
+    [40, 47, 54, 55, 59, 62, 66, 71],   // Em9
+    [36, 43, 52, 54, 59, 64, 66, 71],   // Cmaj7#11
+    [43, 50, 54, 59, 62, 66, 69, 74],   // Gmaj7(9)
+    [38, 45, 50, 52, 57, 62, 64, 69],   // Dsus2
+  ],
+  pat: [0, 3, 5, 4, 6, 4, 5, 2, 1, 4, 6, 7, 5, 3, 4, 2],
+  start() {
+    if (this.timer || !AU.ready) return;
+    const ctx = AU.ctx;
+    const d = ctx.createDelay(1.5); d.delayTime.value = 0.63;
+    const fb = ctx.createGain(); fb.gain.value = 0.42;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2100;
+    d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(AU.mus);
+    this.delayIn = d;
+    this.revSend = ctx.createGain(); this.revSend.gain.value = 0.75; this.revSend.connect(AU.reverb);
+    this.next = ctx.currentTime + 0.3;
+    this.timer = setInterval(() => this.tick(), 90);
+  },
+  ks(midi) {
+    if (this.bufs[midi]) return this.bufs[midi];
+    const ctx = AU.ctx, sr = ctx.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12);
+    const N = Math.max(2, Math.round(sr / f)), len = Math.floor(sr * 4.2);
+    const buf = ctx.createBuffer(1, len, sr), out = buf.getChannelData(0), ring = new Float32Array(N);
+    let lp = 0;
+    for (let i = 0; i < N; i++) { lp = lp * 0.55 + (Math.random() * 2 - 1) * 0.45; ring[i] = lp; }
+    const decay = 0.9965 + Math.min(0.0028, (60 - midi) * 0.00008);
+    let p = 0;
+    for (let i = 0; i < len; i++) {
+      const n = p + 1 === N ? 0 : p + 1, v = ring[p];
+      ring[p] = decay * 0.5 * (v + ring[n]); out[i] = v; p = n;
+    }
+    const fadeN = Math.floor(sr * 0.6);
+    for (let i = 0; i < fadeN; i++) out[len - 1 - i] *= i / fadeN;
+    this.bufs[midi] = buf; return buf;
+  },
+  pluck(midi, t, vol) {
+    const ctx = AU.ctx, s = ctx.createBufferSource(); s.buffer = this.ks(midi);
+    s.detune.value = (Math.random() - 0.5) * 8;
+    const g = ctx.createGain(); g.gain.value = vol;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pan) { pan.pan.value = (Math.random() - 0.5) * 0.9; s.connect(g); g.connect(pan); pan.connect(AU.mus); pan.connect(this.delayIn); pan.connect(this.revSend); }
+    else { s.connect(g); g.connect(AU.mus); g.connect(this.delayIn); g.connect(this.revSend); }
+    s.start(t); s.stop(t + 4.2);
+  },
+  pad(chord, t, dur) {
+    const ctx = AU.ctx;
+    [chord[2], chord[4]].forEach((m, i) => {
+      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12); o.detune.value = i ? 6 : -6;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.022, t + 2.5);
+      g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.5);
+      o.connect(lp); lp.connect(g); g.connect(AU.mus); g.connect(this.revSend);
+      o.start(t); o.stop(t + dur + 1.6);
+    });
+  },
+  tick() {
+    if (!AU.ready || AU.ctx.state !== 'running') return;
+    const ctx = AU.ctx, eighth = 0.43;
+    if (this.next < ctx.currentTime - 1) this.next = ctx.currentTime + 0.1;
+    while (this.next < ctx.currentTime + 0.5) {
+      const bar = Math.floor(this.step / 16), chord = this.prog[bar % 4], st = this.step % 16;
+      if (st === 0) { this.pluck(chord[0], this.next, 0.22); this.pad(chord, this.next, eighth * 16); }
+      else if (Math.random() > 0.27) {
+        const idx = this.pat[(st + bar * 3) % 16];
+        this.pluck(chord[idx], this.next, 0.09 + Math.random() * 0.06);
+        if (Math.random() < 0.08) this.pluck(chord[Math.min(7, idx + 1)] + 12, this.next + eighth * 0.5, 0.05);
+      }
+      this.step++; this.next += eighth * (1 + (Math.random() - 0.5) * 0.04);
+    }
+  },
+};
+
+// ───────────────────────── 선박 절차 생성 ─────────────────────────
+// 선박은 W×H 격자 단면도. 모든 조각(강체)은 같은 격자 좌표계를 공유하고 각자 변환(위치·각도)만 다르다.
+const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function genShip(index) {
+  const info = shipInfo(index);
+  const rng = mulberry32(index * 7919 + 20871);
+  const RI = (a, b) => Math.floor(a + rng() * (b - a + 1));
+  // 세이브 복원이 같은 설계도를 다시 만들 수 있도록 엔진 정렬 구현에 의존하지 않는 셔플만 쓴다
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  const tier = Math.min(index, 29), corp = info.corp;
+  const W = 20 + Math.round(tier * 1.25) + (corp === 2 ? 2 : 0);
+  const H = 9 + 2 * Math.round(tier * 0.27);
+  const cy = (H - 1) / 2, N = W * H;
+  const sh = {
+    index, info, corp, tier, W, H, cy,
+    mat: new Uint8Array(N), comp: new Int16Array(N).fill(-1), owner: new Int16Array(N).fill(-1),
+    room: new Int16Array(N).fill(-1), doorOpen: new Uint8Array(N), doorId: new Int16Array(N).fill(-1),
+    valveRoom: new Int16Array(N).fill(-1), nearDoor: new Uint8Array(N),
+    bR: new Float32Array(N), bD: new Float32Array(N), tR: new Uint8Array(N), tD: new Uint8Array(N),
+    oR: new Uint8Array(N), oD: new Uint8Array(N), heatR: new Float32Array(N), heatD: new Float32Array(N),
+    comps: [], rooms: [], doors: [],
+    bodies: [], bmap: new Map(), nextId: 1, dirty: new Set(), hot: new Set(), events: [],
+    accounted: 0, earned: 0, clampsReleased: false, reactor: null, arriveT: 1, complete: false, notified70: false,
+  };
+  const mat = sh.mat, at = (x, y) => x + y * W, inG = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+
+  // 1) 실루엣
+  const hh = new Float32Array(W);
+  for (let x = 0; x < W; x++) {
+    const t = x / (W - 1);
+    let v;
+    if (corp === 0) v = t < 0.08 ? cy * 0.78 : t > 0.8 ? cy * (1 - (t - 0.8) / 0.2 * 0.62) : cy;
+    else if (corp === 1) { const q = (t - 0.52) / 0.56, e = 1 - q * q; v = Math.max(cy * 0.5, cy * Math.sqrt(Math.max(0, e))); }
+    else if (corp === 2) v = t > 0.88 ? cy * 0.72 : t < 0.06 ? cy * 0.85 : (Math.floor(x / 5) % 3 === 1 ? cy - 1 : cy);
+    else v = t < 0.05 ? cy * 0.8 : t < 0.45 ? cy : cy * (1 - (t - 0.45) / 0.55 * 0.72);
+    hh[x] = Math.max(1, v);
+  }
+  const inside = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(y - cy) <= hh[x] + 0.35) inside[at(x, y)] = 1;
+  const ins = (x, y) => inG(x, y) && inside[at(x, y)] === 1;
+
+  // 2) 외피 (군함은 강화 장갑 + 내피 2겹)
+  const layer = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!ins(x, y)) continue;
+    // 8방향 기준으로 외피를 잡아야 계단형 테두리도 4방향으로 이어진다
+    let edge = false;
+    for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && !ins(x + dx, y + dy)) { edge = true; break; }
+    if (edge) { layer[at(x, y)] = 1; mat[at(x, y)] = corp === 3 ? M.ARMOR : M.HULL; }
+  }
+  if (corp === 3) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = at(x, y); if (!ins(x, y) || layer[k]) continue;
+    for (const [dx, dy] of D4) if (inG(x + dx, y + dy) && layer[at(x + dx, y + dy)] === 1) { layer[k] = 2; mat[k] = M.HULL; break; }
+  }
+  // 3) 기관부 · 용골(척추) · 갑판 · 늑골
+  const eEnd = Math.max(3, Math.round(W * 0.13));
+  const fillFrame = (x, y) => { if (ins(x, y) && !mat[at(x, y)]) mat[at(x, y)] = M.FRAME; };
+  for (let x = 0; x < eEnd; x++) for (let y = 0; y < H; y++) fillFrame(x, y);
+  for (let x = 0; x < W; x++) fillFrame(x, cy);
+  if (H >= 17) { const dd = Math.round(cy / 2); for (let x = eEnd; x < W; x++) { fillFrame(x, cy - dd); fillFrame(x, cy + dd); } }
+  const ribs = [eEnd]; let rx = eEnd;
+  for (;;) { rx += RI(4, 6); if (rx >= W - 3) break; ribs.push(rx); }
+  for (const x of ribs) for (let y = 0; y < H; y++) fillFrame(x, y);
+
+  // 4) 선실(빈 공간) 찾기 — 2×2 공간이 없으면 프레임으로 채움
+  const rooms = sh.rooms, lab = new Int16Array(N).fill(-1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k0 = at(x, y); if (!ins(x, y) || mat[k0] || lab[k0] >= 0) continue;
+    const cells = [k0]; lab[k0] = 9999;
+    for (let h = 0; h < cells.length; h++) {
+      const k = cells[h], cx = k % W, cyy = (k / W) | 0;
+      for (const [dx, dy] of D4) { const nx = cx + dx, ny = cyy + dy; if (!ins(nx, ny)) continue; const nk = at(nx, ny); if (mat[nk] || lab[nk] >= 0) continue; lab[nk] = 9999; cells.push(nk); }
+    }
+    const set = new Set(cells);
+    let ok2 = false;
+    for (const k of cells) { const cx = k % W; if (cx < W - 1 && set.has(k + 1) && set.has(k + W) && set.has(k + W + 1)) { ok2 = true; break; } }
+    if (!ok2 || cells.length < 4) { for (const k of cells) mat[k] = M.FRAME; continue; }
+    const id = rooms.length; let sx = 0, sy = 0, minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
+    for (const k of cells) { sh.room[k] = id; const cx = k % W, cyy = (k / W) | 0; sx += cx; sy += cyy; minX = Math.min(minX, cx); maxX = Math.max(maxX, cx); minY = Math.min(minY, cyy); maxY = Math.max(maxY, cyy); }
+    rooms.push({ id, cells, cx: sx / cells.length, cy: sy / cells.length, minX, maxX, minY, maxY, pressure: 1, valveK: -1, used: 0, role: 'cargo', walls: [] });
+  }
+  for (const r of rooms) {
+    const ws = new Set();
+    for (const k of r.cells) { const x = k % W, y = (k / W) | 0; for (const [dx, dy] of D4) { const nx = x + dx, ny = y + dy; if (inG(nx, ny) && mat[at(nx, ny)] && sh.room[at(nx, ny)] < 0) ws.add(at(nx, ny)); } }
+    r.walls = [...ws];
+  }
+  // 콕핏: 선수 쪽 30% 안의 선실 중 가장 넓은 곳 (없으면 가장 앞쪽 선실)
+  const fore = rooms.filter(r => r.maxX >= W * 0.7 && r.cells.length >= 6);
+  const cockpit = fore.length ? fore.sort((a, b) => b.cells.length - a.cells.length || b.maxX - a.maxX)[0]
+    : rooms.length ? rooms.slice().sort((a, b) => b.maxX - a.maxX)[0] : null;
+  if (cockpit) cockpit.role = 'cockpit';
+
+  // 5) 에어록 도어
+  const wallPath = (x, y, dir) => {
+    const out = []; let yy = y + dir;
+    while (ins(x, yy)) { const k = at(x, yy); if (!layer[k] || mat[k] === M.VALVE || mat[k] === M.DOOR) return null; out.push(k); yy += dir; if (out.length > 2) return null; }
+    return out.length ? out : null;
+  };
+  const placeDoor = room => {
+    const dir = room.cy < cy ? -1 : 1, cand = [];
+    for (const k of room.cells) {
+      const x = k % W, y = (k / W) | 0;
+      if (!inG(x + 1, y) || sh.room[at(x + 1, y)] !== room.id) continue;
+      const p1 = wallPath(x, y, dir), p2 = wallPath(x + 1, y, dir);
+      if (p1 && p2 && p1.length === p2.length) cand.push({ x, y, cells: [...p1, ...p2] });
+    }
+    if (!cand.length) return false;
+    cand.sort((a, b) => Math.abs(a.x + 0.5 - room.cx) - Math.abs(b.x + 0.5 - room.cx));
+    const c = cand[0], id = sh.doors.length;
+    for (const k of c.cells) { mat[k] = M.DOOR; sh.doorId[k] = id; }
+    sh.doors.push({ id, tiles: c.cells, room: room.id });
+    for (let dx = 0; dx <= 1; dx++) { const nx = c.x + dx, ny = c.y; if (inG(nx, ny) && sh.room[at(nx, ny)] === room.id) sh.nearDoor[at(nx, ny)] = 1; }
+    room.door = id; return true;
+  };
+  if (cockpit) placeDoor(cockpit);
+  const extraDoors = 1 + Math.floor(tier / 10);
+  const others = rooms.filter(r => r !== cockpit);
+  for (let n = 0; n < extraDoors && others.length; n++) placeDoor(others.splice(Math.floor(rng() * others.length), 1)[0]);
+
+  // 6) 감압 밸브 (선실마다 하나, 가능하면 바깥에서 닿는 외피에)
+  for (const room of rooms) {
+    let best = -1, bestScore = 1e9;
+    for (const k of room.cells) {
+      const x = k % W, y = (k / W) | 0;
+      for (const [dx, dy] of D4) {
+        const nx = x + dx, ny = y + dy; if (!inG(nx, ny)) continue;
+        const nk = at(nx, ny), m = mat[nk];
+        if (!m || sh.room[nk] >= 0 || m === M.DOOR || m === M.VALVE || m === M.CLAMP) continue;
+        let vk = nk, score;
+        if (layer[nk] === 1) score = 0;
+        else if (layer[nk] === 2) {
+          const ox = nx + dx, oy = ny + dy; if (!inG(ox, oy)) continue;
+          const ok = at(ox, oy); if (layer[ok] !== 1 || mat[ok] === M.DOOR || mat[ok] === M.VALVE) continue;
+          vk = ok; score = 1;
+        } else score = 2;
+        score = score * 100 + Math.abs(nx - room.cx);
+        if (score < bestScore) { bestScore = score; best = vk; }
+      }
+    }
+    if (best >= 0) { mat[best] = M.VALVE; sh.valveRoom[best] = room.id; room.valveK = best; }
+  }
+
+  // 7) 부품 배치
+  const addComp = (type, cells) => {
+    const id = sh.comps.length; let sx = 0, sy = 0;
+    for (const k of cells) { mat[k] = type; sh.comp[k] = id; sx += k % W; sy += (k / W) | 0; }
+    sh.comps.push({ id, type, tiles: cells.slice(), cx: sx / cells.length, cy: sy / cells.length, hp: 1, heat: 0, alive: true });
+    return id;
+  };
+  const isWall = (x, y) => inG(x, y) && mat[at(x, y)] && sh.comp[at(x, y)] < 0 && mat[at(x, y)] !== M.DOOR;
+  const tryPlace = (room, w, h, type, tries = 60) => {
+    if (!room) return -1;
+    for (let t = 0; t < tries; t++) {
+      const k0 = room.cells[Math.floor(rng() * room.cells.length)], x0 = k0 % W, y0 = (k0 / W) | 0, cells = [];
+      let ok = true;
+      for (let dy = 0; dy < h && ok; dy++) for (let dx = 0; dx < w; dx++) {
+        const x = x0 + dx, y = y0 + dy; if (!inG(x, y)) { ok = false; break; }
+        const k = at(x, y); if (sh.room[k] !== room.id || mat[k] || sh.nearDoor[k]) { ok = false; break; }
+        cells.push(k);
+      }
+      if (!ok) continue;
+      let touch = false;
+      for (const k of cells) { const x = k % W, y = (k / W) | 0; if (isWall(x - 1, y) || isWall(x + 1, y) || isWall(x, y - 1) || isWall(x, y + 1)) { touch = true; break; } }
+      if (!touch || room.used + cells.length > Math.max(3, room.cells.length * 0.5)) continue;
+      room.used += cells.length;
+      return addComp(type, cells);
+    }
+    return -1;
+  };
+  const hasReactor = (corp === 1 && index >= 11) || (corp === 2 && index >= 19) || corp === 3 || (index >= 30 && rng() < 0.5);
+  let reactorRoom = null;
+  if (hasReactor) {
+    const rs = rooms.filter(r => r !== cockpit && r.maxY - r.minY >= 1).sort((a, b) => Math.abs(a.cx - W * 0.5) - Math.abs(b.cx - W * 0.5));
+    outer: for (const r of rs) {
+      const ys = r.cy < cy ? [cy - 2, cy - 1] : [cy + 1, cy + 2];
+      const xs = []; for (let x = r.minX; x < r.maxX; x++) xs.push(x);
+      xs.sort((a, b) => Math.abs(a + 0.5 - r.cx) - Math.abs(b + 0.5 - r.cx));
+      for (const x of xs) {
+        const cells = [at(x, ys[0]), at(x + 1, ys[0]), at(x, ys[1]), at(x + 1, ys[1])];
+        if (cells.every(k => k >= 0 && k < N && sh.room[k] === r.id && !mat[k] && !sh.nearDoor[k])) {
+          const id = addComp(M.REACTOR, cells); r.used += 4; r.role = 'reactor'; reactorRoom = r;
+          sh.reactor = { comp: id, state: 'stable', timer: 0 }; break outer;
+        }
+      }
+    }
+  }
+  const tryRooms = (list, w, h, type) => { for (const r of list) if (tryPlace(r, w, h, type) >= 0) return true; return false; };
+  const plain = rooms.filter(r => r !== cockpit && r !== reactorRoom);
+  const shuffled = shuffle(plain.slice());
+  if (cockpit) {
+    // 좌석·컴퓨터는 콕핏 우선, 공간이 없으면 선수 쪽 선실 순으로
+    const order = [cockpit, ...plain.slice().sort((a, b) => b.maxX - a.maxX)];
+    const seats = 1 + (tier >= 6 ? 1 : 0) + (tier >= 16 ? 1 : 0);
+    for (let s = 0; s < seats; s++) tryRooms(order, 1, 1, M.SEAT);
+    if (!tryRooms(order, rng() < 0.5 ? 1 : 2, 1, M.COMPUTER)) tryRooms(order, 1, 1, M.COMPUTER);
+  }
+  // 전력 셀 · 산소 캔은 선실이 채워지기 전에 먼저 배치
+  if (index >= 1 && rooms.length) {
+    const nb = 1 + (tier >= 18 ? 1 : 0);
+    for (let i = 0; i < nb; i++) tryRooms(shuffled.length ? shuffled.slice(i) : rooms, 1, 1, M.BATTERY);
+  }
+  const nO2 = 1 + (tier >= 8 ? 1 : 0) + (tier >= 18 ? 1 : 0);
+  for (let i = 0; i < nO2 && rooms.length; i++) tryRooms(shuffle(rooms.slice()), 1, 1, M.O2CAN);
+  for (const r of plain) {
+    const big = r.cells.length >= 16;
+    if (corp === 0) { const n = RI(1, 3); for (let i = 0; i < n; i++) (big && rng() < 0.3) ? tryPlace(r, 2, 2, M.CRATE) : tryPlace(r, 1, 1, M.CRATE); r.role = 'cargo'; }
+    else if (corp === 1) { const n = RI(1, 3); for (let i = 0; i < n; i++) rng() < 0.5 ? tryPlace(r, 1, 2, M.COMPUTER) : tryPlace(r, 2, 1, M.COMPUTER); if (rng() < 0.4) tryPlace(r, 1, 1, M.CRATE); r.role = 'lab'; }
+    else if (corp === 2) { const n = RI(1, 3); for (let i = 0; i < n; i++) (big && rng() < 0.35) ? tryPlace(r, 2, 2, M.CRATE) : tryPlace(r, 1, 1, M.CRATE); if (big && rng() < 0.3) tryPlace(r, 2, 2, M.FUELTANK); r.role = 'ore'; }
+    else {
+      const roll = rng();
+      if (roll < 0.4) { const n = RI(1, 2); for (let i = 0; i < n; i++) tryPlace(r, 1, 1, M.SEAT); r.role = 'quarters'; }
+      else if (roll < 0.7) { rng() < 0.5 ? tryPlace(r, 1, 2, M.COMPUTER) : tryPlace(r, 2, 1, M.COMPUTER); r.role = 'command'; }
+      else { const n = RI(1, 2); for (let i = 0; i < n; i++) (big && rng() < 0.4) ? tryPlace(r, 2, 2, M.CRATE) : tryPlace(r, 1, 1, M.CRATE); r.role = 'armory'; }
+    }
+  }
+  // 기관부 연료 탱크 (프레임 속에 매립)
+  const nTank = corp === 0 ? (index >= 2 ? 1 + (tier >= 5 ? 1 : 0) : 0) : corp === 1 ? 1 : corp === 2 ? 2 + (tier >= 19 ? 1 : 0) : 2;
+  let placedT = 0;
+  for (let tr = 0; tr < 80 && placedT < nTank; tr++) {
+    const x = RI(1, Math.max(1, eEnd - 1)), y = RI(1, H - 3);
+    const cells = [at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)];
+    if (x + 1 > eEnd) continue;
+    if (cells.every(k => mat[k] === M.FRAME && !layer[k] && sh.comp[k] < 0 && ((k / W) | 0) !== cy)) { for (const k of cells) mat[k] = 0; addComp(M.FUELTANK, cells); placedT++; }
+  }
+  // 추진 노즐
+  const nz = Math.max(1, Math.floor(hh[0] * 0.6));
+  for (let y = 0; y < H; y++) { const k = at(0, y); if (layer[k] === 1 && Math.abs(y - cy) <= nz && mat[k] !== M.VALVE && mat[k] !== M.DOOR) mat[k] = M.NOZZLE; }
+  // 도킹 클램프 (용골 위)
+  const clampXs = [Math.round(W * 0.32), Math.round(W * 0.62)]; if (W >= 40) clampXs.push(Math.round(W * 0.47));
+  for (const x of clampXs) { const k = at(x, cy); if (mat[k] === M.FRAME) mat[k] = M.CLAMP; else { const k2 = at(x + 1, cy); if (mat[k2] === M.FRAME) mat[k2] = M.CLAMP; } }
+
+  // 8) 결합(용접선·볼트·냉각선)
+  const bondType = (k1, k2) => {
+    const c1 = sh.comp[k1], c2 = sh.comp[k2];
+    if (c1 >= 0 && c1 === c2) return BT.INTERNAL;
+    const m1 = mat[k1], m2 = mat[k2];
+    if (m1 === M.REACTOR || m2 === M.REACTOR) return BT.COOLANT;
+    if (c1 >= 0 || c2 >= 0) return BT.BOLT;
+    if (m1 === M.ARMOR || m2 === M.ARMOR) return BT.REINF;
+    return BT.WELD;
+  };
+  const bondHp = (t, k1, k2) => t === BT.INTERNAL ? 1e9 : t === BT.REINF ? 3.2 : t === BT.WELD ?
+    ((mat[k1] === M.FRAME || mat[k2] === M.FRAME || mat[k1] === M.CLAMP || mat[k2] === M.CLAMP) ? 1.5 : 1.0) : 1.0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = at(x, y); if (!mat[k]) continue;
+    if (x < W - 1 && mat[k + 1]) { const t = bondType(k, k + 1); sh.tR[k] = t; sh.bR[k] = bondHp(t, k, k + 1); }
+    if (y < H - 1 && mat[k + W]) { const t = bondType(k, k + W); sh.tD[k] = t; sh.bD[k] = bondHp(t, k, k + W); }
+  }
+  // 9) 전선관 (전력 셀 → 컴퓨터·좌석), 연료 파이프 (탱크 → 노즐)
+  const passable = k => mat[k] && sh.comp[k] < 0 && mat[k] !== M.DOOR;
+  const markOv = (a, b, f) => { if (b === a + 1) sh.oR[a] |= f; else if (a === b + 1) sh.oR[b] |= f; else if (b === a + W) sh.oD[a] |= f; else if (a === b + W) sh.oD[b] |= f; };
+  const nbrs = cells => { const out = []; for (const k of cells) { const x = k % W, y = (k / W) | 0; for (const [dx, dy] of D4) { const nx = x + dx, ny = y + dy; if (inG(nx, ny) && passable(at(nx, ny))) out.push([at(nx, ny), k]); } } return out; };
+  const path = (starts, goals) => {
+    const prev = new Int32Array(N).fill(-2), q = [];
+    for (const s of starts) if (prev[s] === -2) { prev[s] = -1; q.push(s); }
+    let found = -1;
+    for (let h = 0; h < q.length; h++) {
+      const k = q[h]; if (goals.has(k)) { found = k; break; }
+      const x = k % W, y = (k / W) | 0;
+      for (const [dx, dy] of D4) { const nx = x + dx, ny = y + dy; if (!inG(nx, ny)) continue; const nk = at(nx, ny); if (prev[nk] !== -2 || !passable(nk)) continue; prev[nk] = k; q.push(nk); }
+    }
+    if (found < 0) return null;
+    const p = []; for (let k = found; k !== -1; k = prev[k]) p.push(k); return p.reverse();
+  };
+  const batteries = sh.comps.filter(c => c.type === M.BATTERY);
+  for (const bat of batteries) {
+    const starts = nbrs(bat.tiles).map(e => e[0]);
+    for (const c of sh.comps) {
+      if (c.type !== M.COMPUTER && c.type !== M.SEAT) continue;
+      const ends = nbrs(c.tiles), goals = new Set(ends.map(e => e[0]));
+      const p = path(starts, goals); if (!p) continue;
+      for (let i = 1; i < p.length; i++) markOv(p[i - 1], p[i], OV.WIRE);
+      const last = p[p.length - 1], e = ends.find(e => e[0] === last); if (e) markOv(e[0], e[1], OV.WIRE);
+    }
+  }
+  const nozzles = new Set(); for (let k = 0; k < N; k++) if (mat[k] === M.NOZZLE) nozzles.add(k);
+  for (const c of sh.comps) {
+    if (c.type !== M.FUELTANK || !nozzles.size) continue;
+    const ends = nbrs(c.tiles), p = path(ends.map(e => e[0]), nozzles); if (!p) continue;
+    for (let i = 1; i < p.length; i++) markOv(p[i - 1], p[i], OV.PIPE);
+    const e = ends.find(e => e[0] === p[0]); if (e) markOv(e[0], e[1], OV.PIPE);
+  }
+  // 10) 가압 상태
+  for (const r of rooms) r.pressure = (r.door != null || r === cockpit || r === reactorRoom) ? 1 : (rng() < 0.75 ? 1 : 0);
+  if (index === 0 && rooms.length > 2) { const r = rooms.find(r => r.door == null && r !== cockpit); if (r) r.pressure = 0; }
+  // 11) 가치
+  sh.mult = (1 + tier * 0.17) * CORPS[corp].mult * (index >= 30 ? 1 + (index - 29) * 0.03 : 1);
+  let total = 0; for (let k = 0; k < N; k++) if (mat[k]) total += MAT[mat[k]].val;
+  sh.totalValue = total * sh.mult;
+  sh.hazardsList = { battery: batteries.length, fuel: sh.comps.filter(c => c.type === M.FUELTANK).length, reactor: !!sh.reactor,
+    rooms: rooms.length, o2: sh.comps.filter(c => c.type === M.O2CAN).length };
+  return sh;
+}
+const tileBase = k => MAT[S.mat[k]].val * S.mult;
+
+// ───────────────────────── 강체 (조각) ─────────────────────────
+function updateCS(b) { b.c = Math.cos(b.a); b.s = Math.sin(b.a); }
+function l2w(b, gx, gy) { const lx = (gx - b.ox) * T, ly = (gy - b.oy) * T; return [b.x + b.c * lx - b.s * ly, b.y + b.s * lx + b.c * ly]; }
+function w2g(b, wx, wy) { const dx = wx - b.x, dy = wy - b.y; return [(b.c * dx + b.s * dy) / T + b.ox, (-b.s * dx + b.c * dy) / T + b.oy]; }
+const solidK = k => S.mat[k] !== 0 && !(S.mat[k] === M.DOOR && S.doorOpen[k]);
+
+function makeBody(tiles) {
+  const b = { id: S.nextId++, tiles: [], x: 0, y: 0, a: 0, c: 1, s: 0, vx: 0, vy: 0, w: 0, m: 1, I: 1, invM: 0, invI: 0,
+    ox: 0, oy: 0, r: T, boundary: [], static: false, init: false, cv: null, cacheDirty: 2, cacheT: 0, zoneT: 0, alive: true,
+    minI: 0, maxI: 0, minJ: 0, maxJ: 0, hasBattery: false, hasFuel: false, hasClamp: false, hasReactor: false };
+  for (const k of tiles) S.owner[k] = b.id;
+  S.bodies.push(b); S.bmap.set(b.id, b);
+  rebuildBody(b, tiles);
+  return b;
+}
+function rebuildBody(b, tiles) {
+  const W = S.W, own = S.owner;
+  b.tiles = tiles;
+  let m = 0, sx = 0, sy = 0, minI = 1e9, maxI = -1e9, minJ = 1e9, maxJ = -1e9, hasClamp = false;
+  for (const k of tiles) {
+    const mm = MAT[S.mat[k]].mass, i = k % W, j = (k / W) | 0;
+    m += mm; sx += mm * i; sy += mm * j;
+    if (i < minI) minI = i; if (i > maxI) maxI = i; if (j < minJ) minJ = j; if (j > maxJ) maxJ = j;
+    if (S.mat[k] === M.CLAMP) hasClamp = true;
+  }
+  const ox = sx / m, oy = sy / m;
+  if (b.init) {
+    const p = l2w(b, ox, oy), rx = p[0] - b.x, ry = p[1] - b.y;
+    b.vx += -b.w * ry; b.vy += b.w * rx; b.x = p[0]; b.y = p[1];
+  }
+  b.ox = ox; b.oy = oy;
+  let I = 0, r2 = 0;
+  const bd = [];
+  let hasBattery = false, hasFuel = false, hasReactor = false;
+  for (const k of tiles) {
+    const mm = MAT[S.mat[k]].mass, i = k % W, j = (k / W) | 0, dx = i - ox, dy = j - oy, d2 = dx * dx + dy * dy;
+    I += mm * (d2 * T * T + T * T / 6); if (d2 > r2) r2 = d2;
+    if ((i === W - 1 || own[k + 1] !== b.id) || (i === 0 || own[k - 1] !== b.id) || (j === S.H - 1 || own[k + W] !== b.id) || (j === 0 || own[k - W] !== b.id)) bd.push(k);
+    const c = S.comp[k];
+    if (c >= 0) { const t = S.comps[c].type; if (t === M.BATTERY) hasBattery = true; else if (t === M.FUELTANK) hasFuel = true; else if (t === M.REACTOR) hasReactor = true; }
+  }
+  b.m = m; b.I = Math.max(I, 1); b.r = (Math.sqrt(r2) + 0.75) * T; b.boundary = bd;
+  b.minI = minI; b.maxI = maxI; b.minJ = minJ; b.maxJ = maxJ;
+  b.hasBattery = hasBattery; b.hasFuel = hasFuel; b.hasReactor = hasReactor; b.hasClamp = hasClamp;
+  b.static = hasClamp && !S.clampsReleased;
+  if (b.static) { b.vx = b.vy = b.w = 0; b.invM = 0; b.invI = 0; } else { b.invM = 1 / m; b.invI = 1 / b.I; }
+  b.cacheDirty = 2; b.init = true;
+}
+function removeBody(b) {
+  b.alive = false;
+  const i = S.bodies.indexOf(b); if (i >= 0) S.bodies.splice(i, 1);
+  S.bmap.delete(b.id);
+  for (const k of b.tiles) if (S.owner[k] === b.id) S.owner[k] = -1;
+}
+function clearBonds(k) {
+  const W = S.W, i = k % W, j = (k / W) | 0;
+  S.bR[k] = 0; S.bD[k] = 0; if (i > 0) S.bR[k - 1] = 0; if (j > 0) S.bD[k - W] = 0;
+}
+function removeTile(k) {
+  const b = S.bmap.get(S.owner[k]);
+  S.owner[k] = -1; clearBonds(k);
+  if (b) { S.dirty.add(b.id); b.cacheDirty = 2; }
+}
+// 결합이 끊긴 조각을 연결 성분별로 분리 → 새 강체 생성 (관성 승계)
+function splitBody(b) {
+  const W = S.W, own = S.owner, id = b.id, N = own.length;
+  const alive = b.tiles.filter(k => own[k] === id);
+  if (!alive.length) { removeBody(b); return; }
+  const label = new Map(), groups = [];
+  for (const k0 of alive) {
+    if (label.has(k0)) continue;
+    const g = [k0], gi = groups.length; label.set(k0, gi);
+    for (let h = 0; h < g.length; h++) {
+      const k = g[h], i = k % W;
+      if (i < W - 1 && S.bR[k] > 0 && own[k + 1] === id && !label.has(k + 1)) { label.set(k + 1, gi); g.push(k + 1); }
+      if (i > 0 && S.bR[k - 1] > 0 && own[k - 1] === id && !label.has(k - 1)) { label.set(k - 1, gi); g.push(k - 1); }
+      if (k + W < N && S.bD[k] > 0 && own[k + W] === id && !label.has(k + W)) { label.set(k + W, gi); g.push(k + W); }
+      if (k - W >= 0 && S.bD[k - W] > 0 && own[k - W] === id && !label.has(k - W)) { label.set(k - W, gi); g.push(k - W); }
+    }
+    groups.push(g);
+  }
+  if (groups.length === 1) { if (groups[0].length !== b.tiles.length) rebuildBody(b, groups[0]); else b.cacheDirty = Math.max(b.cacheDirty, 1); return; }
+  const score = g => { let s = 0, cl = 0; for (const k of g) { s += MAT[S.mat[k]].mass; if (S.mat[k] === M.CLAMP) cl = 1; } return cl * 1e6 + s; };
+  groups.sort((a, c) => score(c) - score(a));
+  const pcx = b.x, pcy = b.y;
+  for (let gi = 1; gi < groups.length; gi++) {
+    const nb = makeBody(groups[gi]);
+    nb.a = b.a; updateCS(nb);
+    const p = l2w(b, nb.ox, nb.oy); nb.x = p[0]; nb.y = p[1];
+    if (nb.static) continue;
+    nb.vx = b.vx - b.w * (p[1] - pcy); nb.vy = b.vy + b.w * (p[0] - pcx); nb.w = b.w;
+    const dx = p[0] - pcx, dy = p[1] - pcy, dl = Math.hypot(dx, dy) || 1, sep = b.static ? 9 : 4;
+    nb.vx += dx / dl * sep + rand(-2, 2); nb.vy += dy / dl * sep + rand(-2, 2); nb.w += rand(-0.08, 0.08);
+    G.stats.cuts++;
+    tutDone(4);
+  }
+  rebuildBody(b, groups[0]);
+}
+function processSplits() {
+  if (!S.dirty.size) return;
+  const ids = [...S.dirty]; S.dirty.clear();
+  for (const id of ids) { const b = S.bmap.get(id); if (b) splitBody(b); }
+}
+function bodyAt(wx, wy, tol = 0) {
+  let best = null, bestScore = 1e9;
+  const W = S.W, H = S.H;
+  for (const b of S.bodies) {
+    const dx = wx - b.x, dy = wy - b.y, lim = b.r + tol + T;
+    if (dx * dx + dy * dy > lim * lim) continue;
+    const u = (b.c * dx + b.s * dy) / T + b.ox, v = (-b.s * dx + b.c * dy) / T + b.oy;
+    const ri = Math.round(u), rj = Math.round(v), rad = tol > 0 ? 1 : 0;
+    let found = -1, fd = 1e9;
+    for (let jj = rj - rad; jj <= rj + rad; jj++) for (let ii = ri - rad; ii <= ri + rad; ii++) {
+      if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
+      const k = ii + jj * W; if (S.owner[k] !== b.id || !S.mat[k]) continue;
+      const qx = clamp(u, ii - 0.5, ii + 0.5), qy = clamp(v, jj - 0.5, jj + 0.5), d = Math.hypot(u - qx, v - qy) * T;
+      if (d <= tol && d < fd) { fd = d; found = k; }
+    }
+    if (found >= 0) { const sc = fd + (b.static ? 1000 : 0) + b.tiles.length * 0.01; if (sc < bestScore) { bestScore = sc; best = { b, u, v, k: found }; } }
+  }
+  return best;
+}
+function forBondsNear(b, u, v, r, fn) {
+  const W = S.W, H = S.H, own = S.owner, id = b.id;
+  const i0 = Math.max(0, Math.floor(u - r - 1)), i1 = Math.min(W - 1, Math.ceil(u + r));
+  const j0 = Math.max(0, Math.floor(v - r - 1)), j1 = Math.min(H - 1, Math.ceil(v + r));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = i + j * W; if (own[k] !== id) continue;
+    if (i < W - 1 && S.bR[k] > 0 && own[k + 1] === id) { const d = Math.hypot(i + 0.5 - u, j - v); if (d <= r) fn(k, 0, d); }
+    if (j < H - 1 && S.bD[k] > 0 && own[k + W] === id) { const d = Math.hypot(i - u, j + 0.5 - v); if (d <= r) fn(k, 1, d); }
+  }
+}
+function bodiesNear(x, y, r) { const out = []; for (const b of S.bodies) { const dx = x - b.x, dy = y - b.y, l = b.r + r; if (dx * dx + dy * dy <= l * l) out.push(b); } return out; }
+function compBody(c) { return S.bmap.get(S.owner[c.tiles[0]]); }
+function compPos(c) { const b = compBody(c); return b ? l2w(b, c.cx, c.cy) : null; }
+
+// ───────────────────────── 물리: 적분 · 충돌 ─────────────────────────
+function applyImp(b, jx, jy, rx, ry) { if (b.static) return; b.vx += jx * b.invM; b.vy += jy * b.invM; b.w += (rx * jy - ry * jx) * b.invI; }
+// A에 대한 법선(nx,ny: B→A)으로 충격량 해석. 접근 속도 크기를 반환
+function resolveContact(A, B, px, py, nx, ny, mu = 0.35) {
+  const rax = px - A.x, ray = py - A.y, rbx = px - B.x, rby = py - B.y;
+  const rvx = (A.vx - A.w * ray) - (B.vx - B.w * rby), rvy = (A.vy + A.w * rax) - (B.vy + B.w * rbx);
+  const vn = rvx * nx + rvy * ny;
+  if (vn >= 0) return 0;
+  const ran = rax * ny - ray * nx, rbn = rbx * ny - rby * nx;
+  const den = A.invM + B.invM + ran * ran * A.invI + rbn * rbn * B.invI; if (den <= 0) return 0;
+  const j = -(1 + (vn < -40 ? 0.18 : 0)) * vn / den;
+  applyImp(A, nx * j, ny * j, rax, ray); applyImp(B, -nx * j, -ny * j, rbx, rby);
+  const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty, rat = rax * ty - ray * tx, rbt = rbx * ty - rby * tx;
+  const dt = A.invM + B.invM + rat * rat * A.invI + rbt * rbt * B.invI;
+  if (dt > 0) { const jt = clamp(-vt / dt, -mu * j, mu * j); applyImp(A, tx * jt, ty * jt, rax, ray); applyImp(B, -tx * jt, -ty * jt, rbx, rby); }
+  return -vn;
+}
+function collidePair(A, B) {
+  let Sm = A, L = B; if (A.boundary.length > B.boundary.length) { Sm = B; L = A; }
+  const W = S.W, H = S.H, own = S.owner, Lr = (L.r + T) * (L.r + T), RR = 0.48;
+  let n = 0, bestPen = 0, bnx = 0, bny = 0, maxImp = 0, ix = 0, iy = 0;
+  for (const k of Sm.boundary) {
+    if (!solidK(k)) continue;
+    const i = k % W, j = (k / W) | 0, lx = (i - Sm.ox) * T, ly = (j - Sm.oy) * T;
+    const px = Sm.x + Sm.c * lx - Sm.s * ly, py = Sm.y + Sm.s * lx + Sm.c * ly, ddx = px - L.x, ddy = py - L.y;
+    if (ddx * ddx + ddy * ddy > Lr) continue;
+    const u = (L.c * ddx + L.s * ddy) / T + L.ox, v = (-L.s * ddx + L.c * ddy) / T + L.oy;
+    if (u < L.minI - 1.5 || u > L.maxI + 1.5 || v < L.minJ - 1.5 || v > L.maxJ + 1.5) continue;
+    const ri = Math.round(u), rj = Math.round(v);
+    for (let jj = rj - 1; jj <= rj + 1; jj++) {
+      if (jj < 0 || jj >= H) continue;
+      for (let ii = ri - 1; ii <= ri + 1; ii++) {
+        if (ii < 0 || ii >= W) continue;
+        const k2 = ii + jj * W; if (own[k2] !== L.id || !solidK(k2)) continue;
+        const qx = clamp(u, ii - 0.5, ii + 0.5), qy = clamp(v, jj - 0.5, jj + 0.5);
+        let nx = u - qx, ny = v - qy; const d2 = nx * nx + ny * ny;
+        if (d2 >= RR * RR) continue;
+        let pen; const d = Math.sqrt(d2);
+        if (d < 1e-6) { nx = u - ii; ny = v - jj; const l = Math.hypot(nx, ny); if (l < 1e-6) { nx = 1; ny = 0; } else { nx /= l; ny /= l; } pen = RR + 0.3; }
+        else { nx /= d; ny /= d; pen = RR - d; }
+        const wnx = L.c * nx - L.s * ny, wny = L.s * nx + L.c * ny;
+        const qlx = (qx - L.ox) * T, qly = (qy - L.oy) * T, cx = L.x + L.c * qlx - L.s * qly, cyy = L.y + L.s * qlx + L.c * qly;
+        const imp = resolveContact(Sm, L, cx, cyy, wnx, wny, 0.4);
+        if (imp > maxImp) { maxImp = imp; ix = cx; iy = cyy; }
+        if (pen > bestPen) { bestPen = pen; bnx = wnx; bny = wny; }
+        n++;
+      }
+    }
+    if (n > 28) break;
+  }
+  if (bestPen > 0) {
+    const corr = Math.max(0, bestPen * T - 0.5) * 0.4, tot = Sm.invM + L.invM;
+    if (tot > 0) { Sm.x += bnx * corr * Sm.invM / tot; Sm.y += bny * corr * Sm.invM / tot; L.x -= bnx * corr * L.invM / tot; L.y -= bny * corr * L.invM / tot; }
+  }
+  if (maxImp > 60) { sparks(ix, iy, Math.min(14, 2 + maxImp / 25), '#ffd9a0', maxImp * 0.6); AU.clunk(maxImp); }
+}
+function collideBodies() {
+  const L = S.bodies, n = L.length;
+  for (let a = 0; a < n; a++) {
+    const A = L[a];
+    for (let c = a + 1; c < n; c++) {
+      const B = L[c]; if (A.static && B.static) continue;
+      const dx = A.x - B.x, dy = A.y - B.y, rs = A.r + B.r;
+      if (dx * dx + dy * dy > rs * rs) continue;
+      collidePair(A, B);
+    }
+  }
+}
+function collidePlayer() {
+  const W = S.W, H = S.H, rr = P.r / T;
+  for (const b of S.bodies) {
+    const dx = P.x - b.x, dy = P.y - b.y, lim = b.r + P.r + T;
+    if (dx * dx + dy * dy > lim * lim) continue;
+    const u = (b.c * dx + b.s * dy) / T + b.ox, v = (-b.s * dx + b.c * dy) / T + b.oy;
+    const ri = Math.round(u), rj = Math.round(v);
+    for (let jj = rj - 1; jj <= rj + 1; jj++) {
+      if (jj < 0 || jj >= H) continue;
+      for (let ii = ri - 1; ii <= ri + 1; ii++) {
+        if (ii < 0 || ii >= W) continue;
+        const k = ii + jj * W; if (S.owner[k] !== b.id || !solidK(k)) continue;
+        const qx = clamp(u, ii - 0.5, ii + 0.5), qy = clamp(v, jj - 0.5, jj + 0.5);
+        let nx = u - qx, ny = v - qy; const d2 = nx * nx + ny * ny;
+        if (d2 >= rr * rr) continue;
+        let pen; const d = Math.sqrt(d2);
+        if (d < 1e-6) { const fx = u - ii, fy = v - jj; if (Math.abs(fx) > Math.abs(fy)) { nx = Math.sign(fx) || 1; ny = 0; pen = rr + 0.5 - Math.abs(fx); } else { nx = 0; ny = Math.sign(fy) || 1; pen = rr + 0.5 - Math.abs(fy); } }
+        else { nx /= d; ny /= d; pen = rr - d; }
+        const wnx = b.c * nx - b.s * ny, wny = b.s * nx + b.c * ny;
+        const imp = resolveContact(P, b, P.x - wnx * P.r, P.y - wny * P.r, wnx, wny, 0.25);
+        if (imp > 160) { damageSuit((imp - 160) * 0.07 * ST.impactMul, '충돌'); AU.clunk(imp); sparks(P.x - wnx * P.r, P.y - wny * P.r, 5, '#cfe6ff', 80); }
+        const tot = P.invM + b.invM, c = pen * T;
+        P.x += wnx * c * P.invM / tot; P.y += wny * c * P.invM / tot;
+        if (!b.static) { b.x -= wnx * c * b.invM / tot; b.y -= wny * c * b.invM / tot; }
+      }
+    }
+  }
+}
+
+// ───────────────────────── 입력 · 카메라 · 도구 상태 ─────────────────────────
+const Input = { keys: {}, pressed: {}, sx: 0, sy: 0, wx: 0, wy: 0, lmb: false, rmb: false, lmbPressed: false, rmbPressed: false, lmbLock: false };
+const cam = { x: POD.x + 300, y: 0, z: 1, tz: 1, shake: 0, sx: 0, sy: 0 };
+const Tool = { mode: 'line', cutting: false, hit: false, ix: 0, iy: 0, cool: 0, pulse: 0, safety: 0, boltHint: 0, reinfHint: 0, shockCd: 0, scanner: false };
+let grab = null;            // { id, u, v, dist, t }
+let tethers = [];           // { a:{id,u,v}, b:{type,...}, rest, tension }
+let pendingTether = null;
+let ventState = null;       // { room, t }
+let clampHold = 0, physAcc = 0, saveTimer = 0, lowO2Beep = 0, alarmBeep = 0;
+const PH = 1 / 120;
+const HZ = {
+  fuel: { r: 5.5, power: 520, dmg: 36, breakR: 2.2, size: 1.6, name: '연료 탱크' },
+  battery: { r: 3.2, power: 320, dmg: 16, breakR: 1.3, size: 0.8, name: '전력 셀' },
+  o2: { r: 2.8, power: 300, dmg: 9, breakR: 1.0, size: 0.6, name: '산소 캔' },
+  reactor: { r: 12, power: 900, dmg: 80, breakR: 3.6, size: 3, name: '핵융합로' },
+};
+
+function newPlayer() {
+  return { x: POD.x + 110, y: POD.y + 10, vx: 0, vy: 0, w: 0, m: 2.0, invM: 0.5, invI: 0, static: false, r: 8,
+    aim: 0, o2: ST.o2Max, fuel: ST.fuelMax, suit: ST.suitMax, stun: 0, tx: 0, ty: 0, boosting: false, braking: false,
+    hypoxia: 0, hurtT: 0, rad: 0, dead: false };
+}
+
+// ───────────────────────── 파티클 · 메시지 ─────────────────────────
+const parts = [];
+function addPart(p) { if (parts.length > 2200) parts.splice(0, 200); parts.push(p); }
+function sparks(x, y, n, color = '#ffb050', speed = 160) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = rand(0.25, 1) * speed, l = rand(0.18, 0.55);
+    addPart({ t: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, color, size: rand(1, 2.2) }); }
+}
+function smoke(x, y, n, col = '190,200,215', speed = 40, size = 10, life = 1.6) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = rand(0.2, 1) * speed, l = rand(0.6, 1) * life;
+    addPart({ t: 'smoke', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, col, size: size * rand(0.6, 1.3) }); }
+}
+function jet(x, y, dx, dy, n, col, speed, size, life) {
+  for (let i = 0; i < n; i++) { const a = Math.atan2(dy, dx) + rand(-0.35, 0.35), s = rand(0.5, 1) * speed, l = rand(0.5, 1) * life;
+    addPart({ t: 'smoke', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, col, size: size * rand(0.6, 1.3) }); }
+}
+function fireball(x, y, r) {
+  addPart({ t: 'flash', x, y, r: r * 1.4, life: 0.35, max: 0.35, col: '255,220,160' });
+  for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, s = rand(0.2, 1) * r * 1.6, l = rand(0.4, 0.9);
+    addPart({ t: 'fire', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, size: rand(0.25, 0.5) * r * 0.5 }); }
+  addPart({ t: 'ring', x, y, r: r * 1.8, life: 0.6, max: 0.6, col: '255,190,120' });
+  smoke(x, y, 16, '90,90,100', r * 0.6, r * 0.35, 2.4);
+  sparks(x, y, 30, '#ffcf70', r * 5);
+  debris(x, y, 10, r * 3);
+}
+function debris(x, y, n, speed) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = rand(0.3, 1) * speed, l = rand(1, 2.4);
+    addPart({ t: 'debris', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: l, max: l, rot: rand(0, 6), vr: rand(-8, 8), size: rand(1.5, 4), col: Math.random() < 0.5 ? '#8a96a3' : '#3a414b' }); }
+}
+function floater(x, y, text, color = '#9dffc4', size = 15) { addPart({ t: 'text', x, y, vx: 0, vy: -28, life: 2.4, max: 2.4, text, color, size }); }
+function updateParts(dt) {
+  let w = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]; p.life -= dt; if (p.life <= 0) continue;
+    p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt;
+    if (p.t === 'smoke' || p.t === 'fire') { p.vx *= 1 - 1.2 * dt; p.vy *= 1 - 1.2 * dt; p.size += dt * 6; }
+    else if (p.t === 'debris') p.rot += p.vr * dt;
+    parts[w++] = p;
+  }
+  parts.length = w;
+}
+function camShake(v) { cam.shake = Math.min(28, Math.max(cam.shake, v)); }
+function toast(msg, cls = '') {
+  const box = $('toasts'), el = document.createElement('div');
+  el.className = 'toast ' + cls; el.innerHTML = msg; box.appendChild(el);
+  while (box.children.length > 7) box.removeChild(box.firstChild);
+  setTimeout(() => el.classList.add('out'), 5200); setTimeout(() => el.remove(), 5900);
+}
+function alertBig(msg, color = '#ff5a5a', sub = '', dur = 2.2) {
+  const a = $('alert'); a.innerHTML = msg + (sub ? `<small>${sub}</small>` : ''); a.style.color = color; a.classList.add('show');
+  clearTimeout(alertBig.t); alertBig.t = setTimeout(() => a.classList.remove('show'), dur * 1000);
+}
+
+// ───────────────────────── 튜토리얼 작업 지시 ─────────────────────────
+const TUT = [null,
+  'WASD로 추진해 폐선박에 접근하세요. 진공에선 멈추지 않습니다 — <span class="kbd">Space</span>로 제동.',
+  '<span class="kbd">T</span>로 X-RAY 스캐너를 켜세요. 파란 구역이 <b>가압 선실</b>, 색은 수거 구역(주황 용광로 · 초록 처리기 · 파랑 바지선)입니다.',
+  '가압 선실의 벽을 자르면 <b>폭발적 감압</b>! 빨간 <b>감압 밸브</b> 옆에서 <span class="kbd">E</span>를 길게 눌러 먼저 감압하세요.',
+  '<b>좌클릭을 누른 채 드래그</b>해 용접선을 끊으세요. 조각을 둘러싸듯 끊으면 떨어져 나와 표류합니다.',
+  '<b>우클릭(유지)</b>으로 떨어진 조각을 붙잡으세요. 붙잡은 채 <b>좌클릭</b>하면 반작용 슬링으로 던집니다.',
+  '조각을 화면 아래 올바른 수거 구역에 넣으세요. 외벽 → <span class="chip F">용광로</span> 프레임 → <span class="chip P">처리기</span> 부품 → <span class="chip B">바지선</span>',
+  '<span class="kbd">F</span>로 조각에 테더를 걸고, 수거 구역을 조준해 다시 <span class="kbd">F</span> — 자동으로 견인됩니다.',
+  '부품의 주황 <b>볼트</b>는 선 절단으로 끊기지 않습니다. <span class="kbd">2</span>(점 관통 모드)로 바꿔 볼트를 클릭하세요.',
+  '기본 교육 완료. 선박의 70% 이상을 처리하면 거주 포드에서 <span class="kbd">Enter</span>로 정산 후 다음 선박을 호출할 수 있습니다.',
+];
+function tutDone(stage) { if (G && G.tut === stage) { G.tut = stage + 1; AU.click(); if (G.tut === 9) G.tutHideAt = G.stats.playTime + 25; } }
+
+// ───────────────────────── 결합 파괴 · 위험 반응 ─────────────────────────
+function bondWorld(b, k, dir) { const i = k % S.W, j = (k / S.W) | 0; return dir ? l2w(b, i, j + 0.5) : l2w(b, i + 0.5, j); }
+function breakBond(k, dir, cause) {
+  const arr = dir ? S.bD : S.bR; if (arr[k] <= 0) return;
+  arr[k] = 0;
+  const k2 = dir ? k + S.W : k + 1, type = dir ? S.tD[k] : S.tR[k], ov = dir ? S.oD[k] : S.oR[k];
+  const b = S.bmap.get(S.owner[k]);
+  if (b) { S.dirty.add(b.id); if (b.cacheDirty < 1) b.cacheDirty = 1; }
+  const p = b ? bondWorld(b, k, dir) : [0, 0];
+  if (cause !== 'blast') sparks(p[0], p[1], 5, '#ffc070', 110);
+  if (type === BT.COOLANT) coolantCut();
+  if (type === BT.BOLT && cause === 'pierce') tutDone(8);
+  if ((ov & OV.WIRE) && b && b.hasBattery && (cause === 'line' || cause === 'pierce')) shockPlayer(p[0], p[1]);
+  if ((ov & OV.PIPE) && b && b.hasFuel && cause === 'line') {
+    S.events.push({ kind: 'explode', x: p[0], y: p[1], r: 2.8 * T, power: 260, dmg: 9, breakR: 0.9, size: 0.5, fire: true });
+    toast('🔥 연료 파이프 화염 — 파이프는 점 관통(압착)으로 끊으세요', 'bad');
+  }
+  checkBreach(k, k2, p[0], p[1], b);
+}
+function checkBreach(k1, k2, wx, wy, b) {
+  if (S.room[k1] >= 0 || S.room[k2] >= 0) return;   // 선실 내부의 볼트 등은 외벽 파손이 아님
+  const W = S.W, H = S.H;
+  for (const k of [k1, k2]) {
+    const x = k % W, y = (k / W) | 0;
+    for (const [dx, dy] of D4) {
+      const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const r = S.room[nx + ny * W];
+      if (r >= 0 && S.rooms[r].pressure > 0) { S.rooms[r].pressure = 0; S.events.push({ kind: 'decomp', room: r, x: wx, y: wy, bid: b ? b.id : -1 }); return; }
+    }
+  }
+}
+function shockPlayer(x, y) {
+  if (Tool.shockCd > 0) return;
+  Tool.shockCd = 0.9; P.stun = 0.75;
+  damageSuit(7, '감전'); AU.shock();
+  for (let i = 0; i < 3; i++) addPart({ t: 'arc', x, y, x2: P.x + rand(-6, 6), y2: P.y + rand(-6, 6), life: 0.25, max: 0.25 });
+  sparks(x, y, 14, '#fff27a', 200);
+  alertBig('⚡ 감전!', '#ffe95a', '전력 셀이 연결된 전선관 — 전력 셀부터 분리하세요', 1.8);
+}
+function coolantCut() {
+  const R = S.reactor; if (!R || R.state !== 'stable') return;
+  R.state = 'countdown'; R.timer = 75;
+  alertBig('☢ 핵융합로 융해 카운트다운', '#ff5a5a', '냉각선 절단 — 75초 안에 바지선으로 인양하라!', 3.2);
+  AU.klaxon(); camShake(6);
+}
+function damageSuit(v, cause) {
+  if (!G || G.state !== 'play' || P.dead || v <= 0) return;
+  P.suit = Math.max(0, P.suit - v); P.hurtT = Math.min(1, P.hurtT + v / 22);
+  if (v > 4) camShake(v * 0.5);
+  if (P.suit <= 0) rescue('우주복 파손 (' + cause + ')');
+}
+function destroyComp(c) {
+  if (!c.alive) return;
+  c.alive = false;
+  let lost = 0;
+  for (const k of c.tiles) if (S.owner[k] >= 0) { const v = tileBase(k); S.accounted += v; lost += v; removeTile(k); }
+  G.stats.lost += lost;
+  const p = compPos(c);
+  if (S.reactor && c.id === S.reactor.comp && S.reactor.state !== 'safe') S.reactor.state = 'meltdown';
+  return p;
+}
+function hazardBlow(c) {
+  const h = HZ[MAT[c.type].hazard], p = compPos(c);
+  destroyComp(c);
+  if (!p) return;
+  S.events.push({ kind: 'explode', x: p[0], y: p[1], r: h.r * T, power: h.power, dmg: h.dmg, breakR: h.breakR, size: h.size });
+  if (c.type === M.REACTOR) { alertBig('☢ 핵융합로 융해 폭발', '#ff3b3b', '선체 대량 손실 · 방사능 오염', 4); G.stats.meltdowns++; }
+  else alertBig(`💥 ${h.name} 폭발!`, '#ff8a3c', '', 1.8);
+}
+function doExplosion(e) {
+  if (e.breakR > 0) for (const b of bodiesNear(e.x, e.y, e.breakR * T + T)) {
+    const g = w2g(b, e.x, e.y);
+    forBondsNear(b, g[0], g[1], e.breakR, (k, dir) => { if ((dir ? S.tD[k] : S.tR[k]) !== BT.INTERNAL) breakBond(k, dir, 'blast'); });
+  }
+  for (const c of S.comps) {
+    if (!c.alive) continue; const p = compPos(c); if (!p) continue;
+    const d = Math.hypot(p[0] - e.x, p[1] - e.y), rr = e.r * 0.55;
+    if (d < rr) { const f = 1 - d / rr; c.hp = Math.max(0.05, c.hp - 0.55 * f); if (MAT[c.type].hazard) c.heat += 0.8 * f; }
+  }
+  processSplits();
+  for (const b of S.bodies) {
+    if (b.static) continue;
+    const dx = b.x - e.x, dy = b.y - e.y, d = Math.hypot(dx, dy); if (d > e.r) continue;
+    const f = 1 - d / e.r, dv = e.power * f / Math.max(1, Math.sqrt(b.m) * 0.6), l = d || 1;
+    b.vx += dx / l * dv; b.vy += dy / l * dv; b.w += rand(-1, 1) * f * 3 / Math.sqrt(b.m);
+  }
+  const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy);
+  if (d < e.r) {
+    const f = 1 - d / e.r, l = d || 1, dv = e.power * f * 1.1 * ST.blastMul;
+    P.vx += dx / l * dv; P.vy += dy / l * dv;
+    damageSuit(e.dmg * f * ST.blastMul, e.fire ? '화염' : '폭발');
+  }
+  fireball(e.x, e.y, e.r * 0.35);
+  AU.explode(e.size || 1); camShake(Math.min(26, e.r / 9));
+  if (!e.fire) G.stats.explosions++;
+}
+function doDecomp(e) {
+  const room = S.rooms[e.room], size = room.cells.length, b = S.bmap.get(e.bid);
+  const rc = b ? l2w(b, room.cx, room.cy) : [e.x, e.y];
+  let ox = e.x - rc[0], oy = e.y - rc[1]; const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol;
+  const R = (3.2 + Math.sqrt(size) * 0.9) * T, power = 220 + size * 13;
+  for (const bb of bodiesNear(e.x, e.y, 1.6 * T)) {
+    const g = w2g(bb, e.x, e.y);
+    forBondsNear(bb, g[0], g[1], 1.15, (k, dir) => { if ((dir ? S.tD[k] : S.tR[k]) !== BT.INTERNAL) breakBond(k, dir, 'blast'); });
+  }
+  processSplits();
+  const push = (o, mul) => {
+    const dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy); if (d > R) return 0;
+    const f = 1 - d / R, l = d || 1, inside = dx * ox + dy * oy < 0;
+    let ux = inside ? -dx / l * 0.6 + ox * 0.9 : dx / l * 0.6 + ox * 0.75, uy = inside ? -dy / l * 0.6 + oy * 0.9 : dy / l * 0.6 + oy * 0.75;
+    const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+    o.vx += ux * power * f * mul; o.vy += uy * power * f * mul; return f;
+  };
+  for (const bb of S.bodies) if (!bb.static && push(bb, 1 / Math.max(1, Math.sqrt(bb.m) * 0.6)) > 0) bb.w += rand(-1.5, 1.5) / Math.sqrt(bb.m);
+  const f = push(P, 1.35 * ST.blastMul);
+  if (f > 0) {
+    damageSuit((8 + size * 0.35) * f * ST.blastMul, '감압 폭풍');
+    const leak = (16 + size * 0.5) * f * ST.blastMul; P.o2 = Math.max(0, P.o2 - leak);
+    toast(`우주복 손상 · 산소 누출 −${Math.round(leak)}초`, 'bad');
+  }
+  jet(e.x, e.y, ox, oy, 40, '225,240,255', 340, 9, 1.6);
+  smoke(e.x, e.y, 14, '200,215,235', 90, 12, 1.8);
+  debris(e.x, e.y, 12, 260); sparks(e.x, e.y, 20, '#dff2ff', 260);
+  addPart({ t: 'ring', x: e.x, y: e.y, r: R, life: 0.7, max: 0.7, col: '170,215,255' });
+  AU.decomp(); camShake(16);
+  alertBig('⚠ 폭발적 감압!', '#9fd8ff', '가압 선실을 감압하지 않고 절단했습니다', 2.4);
+  G.stats.decomps++;
+  tutDone(3);
+}
+function processEvents() {
+  let guard = 0;
+  while (S.events.length && guard++ < 30) {
+    const e = S.events.shift();
+    if (e.kind === 'decomp') doDecomp(e); else doExplosion(e);
+  }
+  S.events.length = 0;
+}
+
+// ───────────────────────── 플라즈마 커터 ─────────────────────────
+function aimPoint(range) {
+  const ax = Input.wx - P.x, ay = Input.wy - P.y, d = Math.hypot(ax, ay) || 1, r = Math.min(d, range);
+  return [P.x + ax / d * r, P.y + ay / d * r, d > range];
+}
+function heatComp(c, dt) {
+  const hz = MAT[c.type].hazard;
+  c.hp = Math.max(0.05, c.hp - dt * 0.45);
+  if (!hz) return;
+  const rate = hz === 'fuel' ? 0.9 : hz === 'battery' ? 1.3 : hz === 'o2' ? 1.0 : 0.65;
+  c.heat += dt * rate;
+  if (hz === 'reactor' && S.reactor && S.reactor.state === 'stable') { S.reactor.state = 'countdown'; S.reactor.timer = 75; alertBig('☢ 핵융합로 과열!', '#ff5a5a', '융해 카운트다운 시작 — 즉시 인양하라', 3); AU.klaxon(); }
+}
+function cutterUpdate(dt) {
+  Tool.cutting = false; Tool.hit = false;
+  Tool.cool = Math.max(0, Tool.cool - dt); Tool.pulse = Math.max(0, Tool.pulse - dt);
+  Tool.shockCd = Math.max(0, Tool.shockCd - dt); Tool.safety = Math.max(0, Tool.safety - dt);
+  Tool.boltHint = Math.max(0, Tool.boltHint - dt); Tool.reinfHint = Math.max(0, Tool.reinfHint - dt);
+  if (!Input.lmb) Input.lmbLock = false;
+  if (P.dead || P.stun > 0 || S.arriveT < 1 || grab || Input.lmbLock) return;
+  const [ix, iy] = aimPoint(ST.cutRange); Tool.ix = ix; Tool.iy = iy;
+  if (Tool.mode === 'line') {
+    if (!Input.lmb) return;
+    Tool.cutting = true;
+    const hits = bodiesNear(ix, iy, ST.kerf * T + T);
+    // 안전 차단기: 위험물 조준 시 빔 차단
+    if (ST.safety) for (const b of hits) {
+      const g = w2g(b, ix, iy), ti = Math.round(g[0]), tj = Math.round(g[1]);
+      if (ti >= 0 && tj >= 0 && ti < S.W && tj < S.H) { const k = ti + tj * S.W; if (S.owner[k] === b.id && S.comp[k] >= 0 && MAT[S.mat[k]].hazard) { Tool.safety = 0.3; Tool.cutting = false; return; } }
+    }
+    for (const b of hits) {
+      const g = w2g(b, ix, iy), ti = Math.round(g[0]), tj = Math.round(g[1]);
+      if (ti >= 0 && tj >= 0 && ti < S.W && tj < S.H) {
+        const k = ti + tj * S.W;
+        if (S.owner[k] === b.id && S.mat[k]) { Tool.hit = true; if (S.comp[k] >= 0) heatComp(S.comps[S.comp[k]], dt); }
+      }
+      forBondsNear(b, g[0], g[1], ST.kerf, (k, dir, d) => {
+        const type = dir ? S.tD[k] : S.tR[k];
+        if (type === BT.BOLT) { Tool.boltHint = 1.2; return; }
+        if (type === BT.INTERNAL) return;
+        let pow = ST.cutPow * dt * (1 - 0.45 * d / ST.kerf);
+        if (type === BT.REINF) { pow *= ST.reinf; if (ST.reinf < 1) Tool.reinfHint = 1.2; }
+        const hp = dir ? S.bD : S.bR, ht = dir ? S.heatD : S.heatR;
+        hp[k] -= pow; ht[k] = Math.min(1, ht[k] + dt * 3.5); S.hot.add(k * 2 + dir); Tool.hit = true;
+        if (hp[k] <= 0) { hp[k] = 0.0001; breakBond(k, dir, 'line'); }
+      });
+    }
+    if (Tool.hit && Math.random() < 0.7) sparks(ix, iy, 2, Math.random() < 0.5 ? '#ffd27a' : '#ff8a3c', 130);
+  } else if (Input.lmbPressed && Tool.cool <= 0) {
+    Tool.cool = ST.pierceCd; Tool.pulse = 0.12;
+    AU.zap(); addPart({ t: 'flash', x: ix, y: iy, r: 14, life: 0.15, max: 0.15, col: '255,120,120' });
+    let broke = 0;
+    for (const b of bodiesNear(ix, iy, ST.pierceR * T + T)) {
+      const g = w2g(b, ix, iy);
+      forBondsNear(b, g[0], g[1], ST.pierceR, (k, dir) => {
+        const type = dir ? S.tD[k] : S.tR[k];
+        if (type === BT.INTERNAL) return;
+        if (type === BT.REINF && ST.reinf < 1) { const hp = dir ? S.bD : S.bR; hp[k] -= 1.3; (dir ? S.heatD : S.heatR)[k] = 1; S.hot.add(k * 2 + dir); Tool.reinfHint = 1.2; if (hp[k] > 0) return; }
+        breakBond(k, dir, 'pierce'); broke++;
+      });
+      if (!broke) {
+        const ti = Math.round(g[0]), tj = Math.round(g[1]);
+        if (ti >= 0 && tj >= 0 && ti < S.W && tj < S.H) { const k = ti + tj * S.W; if (S.owner[k] === b.id && S.comp[k] >= 0) { const c = S.comps[S.comp[k]]; c.hp = Math.max(0.05, c.hp - 0.12); if (MAT[c.type].hazard) c.heat += 0.3; } }
+      }
+    }
+    sparks(ix, iy, broke ? 12 : 5, '#ff9a9a', 170);
+  }
+}
+
+// ───────────────────────── 중력 집게 · 테더 ─────────────────────────
+function grabStart() {
+  if (P.dead || S.arriveT < 1) return;
+  const h = bodyAt(Input.wx, Input.wy, 14);
+  if (!h) { floater(Input.wx, Input.wy, '대상 없음', '#7d95b1', 12); return; }
+  const g = l2w(h.b, h.u, h.v), d = Math.hypot(g[0] - P.x, g[1] - P.y);
+  if (d > ST.grabRange) { floater(Input.wx, Input.wy, '집게 사거리 밖', '#ffd25a', 12); AU.bad(); return; }
+  grab = { id: h.b.id, u: h.u, v: h.v, dist: clamp(d, 34, ST.grabRange), t: 0, tension: 0 };
+  AU.tone(220, 0.25, { vol: 0.08, to: 440 });
+  if (!h.b.static) tutDone(5);
+}
+function grabForces(dt) {
+  if (!grab) return;
+  const b = S.bmap.get(grab.id); if (!b) { grab = null; return; }
+  const g = l2w(b, grab.u, grab.v), ax = Input.wx - P.x, ay = Input.wy - P.y, al = Math.hypot(ax, ay) || 1;
+  const tx = P.x + ax / al * grab.dist, ty = P.y + ay / al * grab.dist;
+  const rx = g[0] - b.x, ry = g[1] - b.y, vbx = b.vx - b.w * ry, vby = b.vy + b.w * rx;
+  const mEff = b.static ? P.m : 1 / (P.invM + b.invM);
+  const k = mEff * 40, c = 2 * Math.sqrt(k * mEff) * 0.9;
+  let fx = k * (tx - g[0]) - c * (vbx - P.vx), fy = k * (ty - g[1]) - c * (vby - P.vy);
+  const fl = Math.hypot(fx, fy); if (fl > ST.grabF) { fx *= ST.grabF / fl; fy *= ST.grabF / fl; }
+  grab.tension = Math.min(1, fl / ST.grabF);
+  if (!b.static) { applyImp(b, fx * dt, fy * dt, rx, ry); b.w *= 1 - 1.8 * dt; }
+  P.vx -= fx * P.invM * dt; P.vy -= fy * P.invM * dt;
+  if (Math.hypot(g[0] - P.x, g[1] - P.y) > ST.grabRange * 1.7) { grab = null; toast('집게 신호 손실 — 대상이 너무 멀어졌습니다', 'warn'); }
+}
+function throwGrab() {
+  const b = S.bmap.get(grab.id); if (!b) { grab = null; return; }
+  const g = l2w(b, grab.u, grab.v), ax = Input.wx - P.x, ay = Input.wy - P.y, al = Math.hypot(ax, ay) || 1, ux = ax / al, uy = ay / al;
+  if (b.static) {
+    const J = 260 * ST.throwMul; P.vx -= ux * J * P.invM; P.vy -= uy * J * P.invM;
+    floater(P.x, P.y - 16, '반작용 도약', '#9fd8ff', 12);
+  } else {
+    const J = Math.min(b.m * 330, 300 * ST.throwMul);
+    applyImp(b, ux * J, uy * J, g[0] - b.x, g[1] - b.y);
+    P.vx -= ux * J * P.invM; P.vy -= uy * J * P.invM;
+    G.stats.throws++;
+  }
+  for (let i = 0; i < 10; i++) { const t = i / 10; addPart({ t: 'spark', x: lerp(P.x, g[0], t), y: lerp(P.y, g[1], t), vx: ux * 120, vy: uy * 120, life: 0.3, max: 0.3, color: '#7fd8ff', size: 2 }); }
+  AU.whoosh(); grab = null; Input.lmbLock = true;
+}
+function tetherEnd(e) { if (e.type === 'body') { const b = S.bmap.get(e.id); return b ? l2w(b, e.u, e.v) : null; } return [e.x, e.y]; }
+function zoneAt(x, y) { for (const z of ZONES) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return z; return null; }
+function tetherPress() {
+  if (P.dead || S.arriveT < 1) return;
+  if (!pendingTether) {
+    if (tethers.length >= ST.tethers) { toast(`테더 슬롯 가득 참 (${ST.tethers}개) — <span class="kbd">X</span>로 해제`, 'warn'); AU.bad(); return; }
+    const h = bodyAt(Input.wx, Input.wy, 14);
+    if (!h) { floater(Input.wx, Input.wy, '테더: 조각을 조준하세요', '#7d95b1', 12); return; }
+    const p = l2w(h.b, h.u, h.v);
+    if (Math.hypot(p[0] - P.x, p[1] - P.y) > ST.grabRange * 1.2) { floater(Input.wx, Input.wy, '테더 사거리 밖', '#ffd25a', 12); AU.bad(); return; }
+    pendingTether = { id: h.b.id, u: h.u, v: h.v };
+    AU.tone(880, 0.12, { vol: 0.06, type: 'triangle' });
+    return;
+  }
+  const a = pendingTether, ab = S.bmap.get(a.id); pendingTether = null;
+  if (!ab) return;
+  const z = zoneAt(Input.wx, Input.wy), h = bodyAt(Input.wx, Input.wy, 14);
+  let e;
+  if (z) e = { type: 'zone', key: z.key, x: (z.x0 + z.x1) / 2, y: (z.y0 + z.y1) / 2 + 30 };
+  else if (h && h.b.id !== a.id) e = { type: 'body', id: h.b.id, u: h.u, v: h.v };
+  else e = { type: 'point', x: Input.wx, y: Input.wy };
+  const pa = l2w(ab, a.u, a.v), pb = tetherEnd(e);
+  tethers.push({ a, b: e, rest: Math.hypot(pa[0] - pb[0], pa[1] - pb[1]), tension: 0 });
+  AU.ping();
+  if (e.type === 'zone') { floater(pb[0], pb[1] - 60, `테더 → ${z.name}`, z.color, 14); tutDone(7); }
+}
+function tetherForces(dt) {
+  for (let i = tethers.length - 1; i >= 0; i--) {
+    const t = tethers[i], A = S.bmap.get(t.a.id);
+    let B = null; if (t.b.type === 'body') B = S.bmap.get(t.b.id);
+    if (!A || (t.b.type === 'body' && !B)) { tethers.splice(i, 1); continue; }
+    const pa = l2w(A, t.a.u, t.a.v), pb = B ? l2w(B, t.b.u, t.b.v) : [t.b.x, t.b.y];
+    let dx = pb[0] - pa[0], dy = pb[1] - pa[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    t.rest = Math.max(B ? 26 : 0, t.rest - 75 * ST.tetherF * dt);
+    const stretch = d - t.rest; if (stretch <= 0) { t.tension = 0; continue; }
+    const rax = pa[0] - A.x, ray = pa[1] - A.y, vax = A.vx - A.w * ray, vay = A.vy + A.w * rax;
+    let rbx = 0, rby = 0, vbx = 0, vby = 0;
+    if (B) { rbx = pb[0] - B.x; rby = pb[1] - B.y; vbx = B.vx - B.w * rby; vby = B.vy + B.w * rbx; }
+    const vrel = (vbx - vax) * dx + (vby - vay) * dy;
+    const iA = A.invM, iB = B ? B.invM : 0; if (iA + iB <= 0) { t.tension = 0; continue; }
+    const mEff = 1 / (iA + iB);
+    const Fmax = (240 + Math.min(mEff, 80) * 14) * ST.tetherF;
+    const F = clamp(mEff * (8 * stretch + 4.5 * vrel), 0, Fmax);
+    applyImp(A, dx * F * dt, dy * F * dt, rax, ray);
+    if (B) applyImp(B, -dx * F * dt, -dy * F * dt, rbx, rby);
+    t.tension = F / Fmax;
+  }
+}
+function removeTether() {
+  if (pendingTether) { pendingTether = null; AU.unping(); return; }
+  if (tethers.length) { tethers.pop(); AU.unping(); }
+}
+
+// ───────────────────────── 수거 구역 · 정산 단위 처리 ─────────────────────────
+function zoneForces(dt) {
+  for (const b of S.bodies) {
+    if (b.static) continue;
+    const z = zoneAt(b.x, b.y); if (!z) continue;
+    const tx = (z.x0 + z.x1) / 2, ty = z.y1 - 60;
+    b.vx += (tx - b.x) * 1.4 * dt; b.vy += ((ty - b.y) * 1.4 + 140) * dt;
+    b.vx *= 1 - 2 * dt; b.vy *= 1 - 2 * dt; b.w *= 1 - 2 * dt;
+  }
+  const z = zoneAt(P.x, P.y);
+  if (z) { P.vy -= 380 * dt; if (z.key === 'F') damageSuit(10 * dt, '용광로 열기'); else if (z.key === 'P') damageSuit(4 * dt, '처리기 분쇄 날'); }
+}
+function fieldForce(o, dt) {
+  let fx = 0, fy = 0;
+  if (o.x < FIELD.x0) fx = FIELD.x0 - o.x; else if (o.x > FIELD.x1) fx = FIELD.x1 - o.x;
+  if (o.y < FIELD.y0) fy = FIELD.y0 - o.y; else if (o.y > FIELD.y1) fy = FIELD.y1 - o.y;
+  if (fx || fy) { o.vx += fx * 2.4 * dt; o.vy += fy * 2.4 * dt; o.vx *= 1 - 1.4 * dt; o.vy *= 1 - 1.4 * dt; }
+}
+function zonesUpdate(dt) {
+  for (let i = S.bodies.length - 1; i >= 0; i--) {
+    const b = S.bodies[i]; if (b.static) continue;
+    const z = zoneAt(b.x, b.y);
+    if (z) { b.zoneT += dt; if (b.zoneT > 0.6) processBody(b, z); } else b.zoneT = 0;
+  }
+}
+function processBody(b, z) {
+  let credit = 0, loss = 0, pen = 0, nRight = 0, nWrong = 0, fuelBurn = 0, reactorIn = null;
+  const counts = {}, wrongNames = {}, seen = new Set();
+  for (const k of b.tiles) {
+    if (S.owner[k] !== b.id) continue;
+    const m = S.mat[k], md = MAT[m], base = tileBase(k), c = S.comp[k];
+    const v = base * (c >= 0 ? S.comps[c].hp : 1) * ST.valueMul;
+    S.accounted += base;
+    if (md.dest === z.key) { credit += v; nRight++; counts[md.short] = (counts[md.short] || 0) + 1; }
+    else { loss += v; pen += v * 0.25; nWrong++; wrongNames[md.short] = (wrongNames[md.short] || 0) + 1; }
+    if (c >= 0 && !seen.has(c)) {
+      seen.add(c); S.comps[c].alive = false;
+      if (m === M.REACTOR) reactorIn = z.key;
+      if (m === M.FUELTANK && z.key !== 'B') fuelBurn++;
+    }
+    S.owner[k] = -1; clearBonds(k);
+  }
+  removeBody(b);
+  const cx = (z.x0 + z.x1) / 2, cy = z.y0 + 40;
+  if (fuelBurn) {
+    pen += 1.2e6 * S.mult * fuelBurn;
+    fireball(clamp(b.x, z.x0 + 40, z.x1 - 40), z.y0 + 70, 70); AU.explode(1.2); camShake(10);
+    toast(`💥 연료 탱크가 ${z.name}에서 폭발 — 시설 손상 벌금`, 'bad');
+  }
+  if (reactorIn) {
+    if (reactorIn === 'B') {
+      S.reactor.state = 'safe'; G.stats.reactors++;
+      alertBig('☢ 핵융합로 인양 성공', '#6dffa8', '바지선 차폐 격납 완료', 3); AU.collect('B');
+    } else {
+      S.reactor.state = 'safe'; pen += 6e6 * S.mult;
+      alertBig('☢ 방사능 오염!', '#ff5a5a', `핵융합로가 ${z.name}에 투입됨 — 오염 처리 벌금`, 3.5); AU.bad();
+    }
+  }
+  const L = G.ledger;
+  L.income += credit; L.loss += loss; L.penalty += pen; L.tiles += nRight; L.wrong += nWrong;
+  S.earned += credit;
+  G.stats.earned += credit; G.stats.lost += loss; G.stats.wrong += nWrong;
+  if (z.key === 'F') G.stats.tilesF += nRight; else if (z.key === 'P') G.stats.tilesP += nRight; else G.stats.tilesB += nRight;
+  if (credit > 0) {
+    floater(cx + rand(-60, 60), cy, '+' + fmtCr(credit), '#9dffc4', 17);
+    const desc = Object.entries(counts).map(([n, c]) => `${n}×${c}`).join(' · ');
+    toast(`<span style="color:${z.color}">${z.name}</span> ${desc} <b style="float:right">+${fmtCr(credit)}</b>`, 'cr');
+  }
+  if (nWrong) {
+    floater(cx + rand(-60, 60), cy + 22, '오분류 −' + fmtCr(loss + pen), '#ff8f8f', 15);
+    const desc = Object.entries(wrongNames).map(([n, c]) => `${n}×${c}`).join(' · ');
+    toast(`⚠ 오분류 소각 손실 (${z.name}): ${desc} <b style="float:right">−${fmtCr(loss + pen)}</b>`, 'bad');
+    AU.bad();
+  }
+  AU.collect(z.key);
+  for (let i = 0; i < 14; i++) addPart({ t: 'spark', x: b.x + rand(-20, 20), y: b.y + rand(-20, 20), vx: rand(-60, 60), vy: rand(40, 160), life: 0.6, max: 0.6, color: z.color, size: 2 });
+  tutDone(6);
+  checkShipProgress();
+}
+function shipProgress() { return S ? clamp(S.accounted / S.totalValue, 0, 1) : 0; }
+function checkShipProgress() {
+  if (!S.notified70 && shipProgress() >= 0.7) {
+    S.notified70 = true;
+    toast('✔ 계약 이행 기준(70%) 달성 — 거주 포드에서 정산 후 <b>다음 선박 호출</b> 가능', 'good');
+  }
+  if (!S.complete && S.bodies.length === 0) {
+    S.complete = true;
+    alertBig('선박 완전 해체!', '#6dffa8', '거주 포드로 귀환해 정산하고 다음 선박을 호출하세요', 3.5);
+    AU.collect('B');
+  }
+}
+
+// ───────────────────────── 상호작용 (E) ─────────────────────────
+function findInteract() {
+  const dp = Math.hypot(P.x - POD.x, P.y - POD.y);
+  if (dp < POD.r + 80) return { kind: 'pod', x: POD.x, y: POD.y };
+  let best = null, bd = 64;
+  const tileW = (k) => { const b = S.bmap.get(S.owner[k]); return b ? l2w(b, k % S.W, (k / S.W) | 0) : null; };
+  for (const r of S.rooms) {
+    if (r.valveK < 0 || r.pressure <= 0) continue;
+    const p = tileW(r.valveK); if (!p) continue;
+    const d = Math.hypot(P.x - p[0], P.y - p[1]); if (d < bd) { bd = d; best = { kind: 'valve', room: r, x: p[0], y: p[1] }; }
+  }
+  for (const dr of S.doors) {
+    let sx = 0, sy = 0, n = 0;
+    for (const k of dr.tiles) { const p = tileW(k); if (p) { sx += p[0]; sy += p[1]; n++; } }
+    if (n < dr.tiles.length) continue;
+    const x = sx / n, y = sy / n, d = Math.hypot(P.x - x, P.y - y); if (d < bd) { bd = d; best = { kind: 'door', door: dr, x, y }; }
+  }
+  for (const c of S.comps) {
+    if (!c.alive || c.type !== M.O2CAN) continue;
+    const p = compPos(c); if (!p) continue;
+    const d = Math.hypot(P.x - p[0], P.y - p[1]); if (d < bd) { bd = d; best = { kind: 'o2', comp: c, x: p[0], y: p[1] }; }
+  }
+  return best;
+}
+function resupplyCost() {
+  return Math.round((ST.o2Max - P.o2) * 1500 + (ST.fuelMax - P.fuel) * 5000 + (ST.suitMax - P.suit) * 14000);
+}
+function interactPress(it) {
+  if (!it) return;
+  if (it.kind === 'pod') {
+    const cost = resupplyCost();
+    if (cost < 1000) { toast('보급 필요 없음', ''); return; }
+    G.ledger.supplies += cost; P.o2 = ST.o2Max; P.fuel = ST.fuelMax; P.suit = ST.suitMax;
+    toast(`거주 포드 보급: 산소·연료·우주복 정비 <b style="float:right">−${fmtCr(cost)}</b>`, 'warn'); AU.buy();
+  } else if (it.kind === 'door') {
+    const room = S.rooms[it.door.room];
+    if (room.pressure > 0) { toast('선실이 가압 상태입니다 — 감압 밸브로 먼저 감압하세요', 'warn'); AU.bad(); return; }
+    const open = !S.doorOpen[it.door.tiles[0]];
+    for (const k of it.door.tiles) { S.doorOpen[k] = open ? 1 : 0; const b = S.bmap.get(S.owner[k]); if (b) b.cacheDirty = 2; }
+    AU.thump(); toast(open ? '에어록 도어 개방' : '에어록 도어 폐쇄');
+  } else if (it.kind === 'o2') {
+    const add = Math.min(75, ST.o2Max - P.o2);
+    if (add < 5) { toast('산소가 충분합니다', ''); return; }
+    destroyComp(it.comp); P.o2 += add;
+    smoke(it.x, it.y, 10, '220,240,255', 60, 8, 1); AU.vent();
+    toast(`산소 캔 사용 +${Math.round(add)}초 (부품 가치 포기)`, 'good');
+  }
+}
+function interactUpdate(dt) {
+  const it = P.dead ? null : findInteract();
+  Tool.interact = it;
+  if (Input.pressed.KeyE && it && it.kind !== 'valve') interactPress(it);
+  if (it && it.kind === 'valve' && Input.keys.KeyE) {
+    if (!ventState || ventState.room !== it.room) ventState = { room: it.room, t: 0 };
+    ventState.t += dt / 2.4;
+    AU.loop('hiss', 0.12);
+    if (Math.random() < 0.6) jet(it.x, it.y, it.x - P.x, it.y - P.y, 1, '225,240,255', 90, 5, 0.8);
+    if (ventState.t >= 1) {
+      it.room.pressure = 0; ventState = null; AU.loop('hiss', 0, 0.2); AU.vent();
+      toast('✔ 선실 감압 완료 — 이제 안전하게 절단할 수 있습니다', 'good'); tutDone(3);
+    }
+  } else { if (ventState) AU.loop('hiss', 0, 0.15); ventState = null; }
+}
+
+// ───────────────────────── 위험물 · 원자로 · 방사선 ─────────────────────────
+function hazardsUpdate(dt) {
+  let hot = null;
+  for (const c of S.comps) {
+    if (!c.alive || c.heat <= 0) continue;
+    c.heat = Math.max(0, c.heat - dt * 0.12);
+    if (c.heat >= 1) { hazardBlow(c); continue; }
+    if (c.heat > 0.3 && (!hot || c.heat > hot.heat)) hot = c;
+  }
+  Tool.hotComp = hot;
+  if (hot) { alarmBeep -= dt; if (alarmBeep <= 0) { AU.alarm(); alarmBeep = lerp(0.6, 0.15, hot.heat); } }
+  const R = S.reactor; P.rad = 0;
+  if (!R) return;
+  const c = S.comps[R.comp];
+  if (!c.alive) return;
+  if (R.state === 'countdown') {
+    R.timer -= dt;
+    alarmBeep -= dt; if (alarmBeep <= 0 && !hot) { AU.klaxon(); alarmBeep = R.timer < 15 ? 0.5 : 1.2; }
+    if (R.timer <= 0) { R.timer = 0; hazardBlow(c); return; }
+  }
+  if (R.state !== 'safe') {
+    const p = compPos(c); if (!p) return;
+    const d = Math.hypot(P.x - p[0], P.y - p[1]), Rr = 7.5 * T * (R.state === 'countdown' ? 1.4 : 1);
+    if (d < Rr) {
+      const f = 1 - d / Rr; P.rad = f;
+      damageSuit(2.4 * f * ST.radMul * dt * (R.state === 'countdown' ? 1.8 : 1), '방사선');
+      if (Math.random() < f * dt * 45) AU.geiger();
+    }
+  }
+}
+
+// ───────────────────────── 플레이어 ─────────────────────────
+function playerForces(dt) {
+  let ax = 0, ay = 0; const K = Input.keys;
+  P.tx = 0; P.ty = 0; P.boosting = false; P.braking = false;
+  if (P.dead) return;
+  if (K.KeyW || K.ArrowUp) ay -= 1; if (K.KeyS || K.ArrowDown) ay += 1; if (K.KeyA || K.ArrowLeft) ax -= 1; if (K.KeyD || K.ArrowRight) ax += 1;
+  const l = Math.hypot(ax, ay);
+  if (l > 0 && P.fuel > 0) {
+    ax /= l; ay /= l; const boost = !!(K.ShiftLeft || K.ShiftRight), F = ST.thrust * (boost ? ST.boost : 1);
+    P.vx += ax * F * dt; P.vy += ay * F * dt;
+    P.fuel = Math.max(0, P.fuel - dt * (boost ? 6.5 : 2.6) * ST.fuelRate);
+    P.tx = ax; P.ty = ay; P.boosting = boost;
+  }
+  if (K.Space && P.fuel > 0) {
+    const sp = Math.hypot(P.vx, P.vy);
+    if (sp > 0.5) { const dv = Math.min(sp, 420 * ST.brake * dt); P.vx -= P.vx / sp * dv; P.vy -= P.vy / sp * dv; P.fuel = Math.max(0, P.fuel - dt * 2.2 * ST.brakeFuel); P.braking = true; }
+  }
+}
+function integrate(dt) {
+  for (const b of S.bodies) {
+    if (b.static) continue;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt; updateCS(b);
+    const dmp = 1 - 0.01 * dt; b.vx *= dmp; b.vy *= dmp; b.w *= 1 - 0.05 * dt;
+  }
+  P.x += P.vx * dt; P.y += P.vy * dt;
+}
+function physicsStep(h) {
+  playerForces(h); grabForces(h); tetherForces(h); zoneForces(h);
+  fieldForce(P, h); for (const b of S.bodies) if (!b.static) fieldForce(b, h);
+  integrate(h);
+  collideBodies(); collidePlayer();
+}
+function playerUpdate(dt) {
+  P.aim = Math.atan2(Input.wy - P.y, Input.wx - P.x);
+  P.stun = Math.max(0, P.stun - dt); P.hurtT = Math.max(0, P.hurtT - dt * 1.2);
+  if (P.dead) return;
+  const prev = P.o2;
+  P.o2 = Math.max(0, P.o2 - dt * ST.o2Rate * (P.boosting ? 1.3 : 1));
+  if (prev > 30 && P.o2 <= 30) { alertBig('산소 부족', '#ffd25a', '거주 포드 보급(E) 또는 산소 캔(E)을 사용하세요', 2.6); }
+  if (P.o2 < 20) { lowO2Beep -= dt; if (lowO2Beep <= 0) { AU.lowO2(); lowO2Beep = P.o2 < 8 ? 0.8 : 2; } }
+  if (P.o2 <= 0) { P.hypoxia += dt; if (P.hypoxia > 6) rescue('산소 고갈 — 의식 상실'); } else P.hypoxia = Math.max(0, P.hypoxia - dt * 2);
+  const stress = clamp((P.boosting ? 0.3 : 0) + (P.o2 < 30 ? 0.5 : 0) + (1 - P.suit / ST.suitMax) * 0.45 + (S.reactor && S.reactor.state === 'countdown' ? 0.3 : 0) + P.hurtT * 0.4, 0, 1);
+  Breath.update(dt, stress);
+}
+function rescue(reason) {
+  if (G.state !== 'play' || P.dead) return;
+  P.dead = true; grab = null; pendingTether = null;
+  G.stats.rescues++;
+  const fee = Math.round(1.5e6 * (1 + S.tier * 0.25));
+  G.ledger.rescue += fee;
+  alertBig('긴급 회수', '#ff5a5a', `${reason} — 회수비 ${fmtCr(fee)}`, 3.5);
+  $('fade').style.opacity = 0.85;
+  setTimeout(() => { $('fade').style.opacity = 0; endShift('rescue', reason); }, 2300);
+}
+function releaseClamps() {
+  if (S.clampsReleased) return;
+  S.clampsReleased = true;
+  for (const b of S.bodies) if (b.static) { b.static = false; b.invM = 1 / b.m; b.invI = 1 / b.I; b.vx = b.vy = b.w = 0; b.cacheDirty = 2; }
+  alertBig('도킹 클램프 해제', '#ffd25a', '선체 골격이 자유롭게 표류합니다', 2.4);
+  AU.thump(); setTimeout(() => AU.thump(), 180); setTimeout(() => AU.thump(), 360);
+}
+function beaconReturn() {
+  if (!has('B6') || P.dead) return;
+  if (P.fuel < 10) { toast('귀환 비컨: 연료 부족 (10% 필요)', 'warn'); return; }
+  P.fuel -= 10; grab = null; pendingTether = null;
+  smoke(P.x, P.y, 12, '160,210,255', 60, 8, 1);
+  P.x = POD.x + 110; P.y = POD.y + 10; P.vx = P.vy = 0;
+  AU.whoosh(); toast('궤도 귀환 비컨 — 거주 포드 도착', 'good');
+}
+
+// ───────────────────────── 메인 업데이트 ─────────────────────────
+function updatePlay(dt) {
+  G.stats.playTime += dt;
+  if (S.arriveT < 1) {
+    S.arriveT = Math.min(1, S.arriveT + dt / 3.2);
+    const off = (1 - easeOut(S.arriveT)) * 2600;
+    for (const b of S.bodies) if (b.homeX != null) { b.x = b.homeX + off; if (S.arriveT >= 1) delete b.homeX; }
+  }
+  const pr = Input.pressed;
+  if (!P.dead) {
+    if (pr.KeyQ) { Tool.mode = Tool.mode === 'line' ? 'pierce' : 'line'; AU.click(); }
+    if (pr.Digit1) { Tool.mode = 'line'; AU.click(); }
+    if (pr.Digit2) { Tool.mode = 'pierce'; AU.click(); }
+    if (pr.KeyT) { Tool.scanner = !Tool.scanner; AU.tone(Tool.scanner ? 1400 : 700, 0.12, { vol: 0.05, type: 'triangle' }); if (Tool.scanner) tutDone(2); }
+    if (pr.KeyF) tetherPress();
+    if (pr.KeyX) removeTether();
+    if (pr.KeyB) beaconReturn();
+    if (pr.Enter && Math.hypot(P.x - POD.x, P.y - POD.y) < POD.r + 80) { endShift('manual'); return; }
+    if (Input.rmbPressed) grabStart();
+    if (!Input.rmb && grab) grab = null;
+    if (grab && Input.lmbPressed) throwGrab();
+    if (Input.keys.KeyC && !S.clampsReleased && S.arriveT >= 1) { clampHold += dt; if (clampHold >= 1.2) { releaseClamps(); clampHold = 0; } } else clampHold = 0;
+  }
+  physAcc += dt;
+  let n = 0;
+  while (physAcc >= PH && n < 6) { physicsStep(PH); physAcc -= PH; n++; }
+  if (n >= 6) physAcc = 0;
+  cutterUpdate(dt);
+  interactUpdate(dt);
+  hazardsUpdate(dt);
+  processEvents(); processSplits();
+  zonesUpdate(dt);
+  playerUpdate(dt);
+  for (const key of S.hot) {
+    const k = key >> 1, dir = key & 1, ht = dir ? S.heatD : S.heatR;
+    ht[k] -= dt * 1.1; if (ht[k] <= 0) { ht[k] = 0; S.hot.delete(key); }
+  }
+  // 교대 타이머
+  const before = G.shiftTime;
+  G.shiftTime -= dt;
+  if (before > 60 && G.shiftTime <= 60) { alertBig('교대 종료 1분 전', '#ffd25a', '거주 포드로 귀환하거나 남은 조각을 처리하세요', 2.6); AU.alarm(); }
+  if (G.shiftTime <= 0 && !P.dead) { G.shiftTime = 0; alertBig('교대 종료', '#ffd25a', '거주 포드로 견인합니다', 2); endShift('time'); return; }
+  // 튜토리얼 진행 조건
+  if (G.tut === 1) { const b0 = S.bodies[0]; if (b0 && Math.hypot(P.x - b0.x, P.y - b0.y) < b0.r + 120) tutDone(1); }
+  if (G.tut === 9 && G.tutHideAt && G.stats.playTime > G.tutHideAt) G.tut = 10;
+  // 오디오 루프
+  const th = P.tx || P.ty ? (P.boosting ? 0.2 : 0.11) : P.braking ? 0.07 : 0;
+  AU.loop('thrust', th, 0.04); if (AU.thrustF) AU.thrustF.frequency.setTargetAtTime(P.boosting ? 1300 : 850, AU.ctx.currentTime, 0.05);
+  AU.loop('cut', Tool.cutting ? (Tool.hit ? 0.13 + Math.random() * 0.07 : 0.035) : 0, 0.02);
+  if (Tool.cutting && AU.cutOsc) AU.cutOsc.frequency.setTargetAtTime(1600 + Math.random() * 500, AU.ctx.currentTime, 0.01);
+  AU.loop('grab', grab ? 0.05 + (grab.tension || 0) * 0.07 : 0, 0.06);
+  AU.loop('rumble', S.arriveT < 1 ? 0.25 : 0, 0.3);
+  saveTimer += dt; if (saveTimer > 4) { saveTimer = 0; saveGame(); }
+}
+function silenceLoops() { if (!AU.ready) return; for (const n of ['thrust', 'cut', 'grab', 'hiss', 'rumble']) AU.loop(n, 0, 0.05); }
+
+// ───────────────────────── 렌더링 ─────────────────────────
+const cv = $('c'), ctx = cv.getContext('2d');
+let VW = 0, VH = 0, DPR = 1, nowT = 0;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1); VW = window.innerWidth; VH = window.innerHeight;
+  cv.width = Math.floor(VW * DPR); cv.height = Math.floor(VH * DPR);
+}
+window.addEventListener('resize', resize);
+const CS = 1.5, PAD = 6;
+
+// 배경: 별 · 지구 텍스처 (절차 생성)
+const STARS = [];
+let earthTex = null, cloudTex = null;
+function fbmTex(w, h, seed, octs) {
+  const out = new Float32Array(w * h), rng = mulberry32(seed);
+  let amp = 1, tot = 0;
+  for (const cells of octs) {
+    const gx = cells, gy = Math.max(2, Math.round(cells * h / w)), g = new Float32Array(gx * (gy + 1));
+    for (let i = 0; i < g.length; i++) g[i] = rng();
+    for (let y = 0; y < h; y++) {
+      const fy = y / h * gy, y0 = Math.floor(fy), ty0 = fy - y0, ty = ty0 * ty0 * (3 - 2 * ty0);
+      for (let x = 0; x < w; x++) {
+        const fx = x / w * gx, x0 = Math.floor(fx), tx0 = fx - x0, tx = tx0 * tx0 * (3 - 2 * tx0), x1 = (x0 + 1) % gx;
+        const a = lerp(g[x0 + y0 * gx], g[x1 + y0 * gx], tx), b = lerp(g[x0 + (y0 + 1) * gx], g[x1 + (y0 + 1) * gx], tx);
+        out[x + y * w] += lerp(a, b, ty) * amp;
+      }
+    }
+    tot += amp; amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+function initBackground() {
+  const r = mulberry32(42);
+  for (let l = 0; l < 3; l++) for (let i = 0; i < 260; i++)
+    STARS.push({ x: r() * 2048, y: r() * 2048, s: l === 0 ? 1 : l === 1 ? 1.4 : 2, l, a: 0.25 + r() * 0.6, tw: r() * 6.28, pf: [0.03, 0.08, 0.16][l], hue: r() < 0.15 ? (r() < 0.5 ? '255,220,200' : '200,220,255') : '235,240,255' });
+  const w = 1024, h = 512, land = fbmTex(w, h, 7, [6, 12, 24, 48, 96]), cl = fbmTex(w, h, 99, [10, 20, 40, 80]);
+  const mk = () => { const c = document.createElement('canvas'); c.width = w * 2; c.height = h; return c; };
+  earthTex = mk(); cloudTex = mk();
+  const eg = earthTex.getContext('2d'), cg = cloudTex.getContext('2d');
+  const ei = eg.createImageData(w, h), ci = cg.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = x + y * w, e = land[i], lat = Math.abs(y / h - 0.5) * 2, o = i * 4;
+    let R, Gc, B;
+    if (lat > 0.84 + (e - 0.5) * 0.2) { R = 228; Gc = 236; B = 245; }
+    else if (e > 0.53) {
+      const t = clamp((e - 0.53) / 0.2, 0, 1), dry = clamp(1 - Math.abs(lat - 0.35) * 3.2, 0, 1) * 0.8;
+      R = lerp(lerp(52, 98, t), 196, dry * t); Gc = lerp(lerp(104, 112, t), 168, dry * t); B = lerp(lerp(52, 66, t), 110, dry * t);
+    } else { const t = clamp(e / 0.53, 0, 1); R = lerp(6, 22, t * t); Gc = lerp(30, 92, t * t); B = lerp(78, 158, t * t); }
+    ei.data[o] = R; ei.data[o + 1] = Gc; ei.data[o + 2] = B; ei.data[o + 3] = 255;
+    const c = clamp((cl[i] - 0.5) / 0.22, 0, 1);
+    ci.data[o] = 250; ci.data[o + 1] = 252; ci.data[o + 2] = 255; ci.data[o + 3] = c * c * 215;
+  }
+  eg.putImageData(ei, 0, 0); eg.putImageData(ei, w, 0); cg.putImageData(ci, 0, 0); cg.putImageData(ci, w, 0);
+}
+function drawEarth(g, t) {
+  const R = VH * 1.2, cx = VW * 0.74 - cam.x * 0.015, cy = VH + R * 0.58 - cam.y * 0.015;
+  if (cy - R > VH) return;
+  g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 6.2832); g.clip();
+  g.imageSmoothingQuality = 'high';
+  // 화면에 보이는 원반 윗부분에는 중위도 대역(극지방 제외)을 펼친다
+  const strips = 90, tw = 1024, th = 512, sy0 = th * 0.16, sh0 = th * 0.62;
+  const layer = (tex, rot) => {
+    for (let s = 0; s < strips; s++) {
+      const x0 = -R + 2 * R * s / strips, x1 = x0 + 2 * R / strips, xm = (x0 + x1) / 2;
+      const l0 = Math.asin(clamp(x0 / R, -1, 1)), l1 = Math.asin(clamp(x1 / R, -1, 1));
+      let u = (rot + (l0 + Math.PI / 2) / Math.PI * 0.5) * tw; u = ((u % tw) + tw) % tw;
+      const sw = Math.max(0.5, (l1 - l0) / Math.PI * 0.5 * tw), hy = Math.sqrt(Math.max(0, R * R - xm * xm));
+      g.drawImage(tex, u, sy0, sw, sh0, cx + x0, cy - hy, x1 - x0 + 0.8, hy * 2);
+    }
+  };
+  layer(earthTex, t * 0.0035); layer(cloudTex, t * 0.005);
+  const sh = g.createRadialGradient(cx - R * 0.5, cy - R * 0.75, R * 0.2, cx - R * 0.2, cy - R * 0.3, R * 1.55);
+  sh.addColorStop(0, 'rgba(255,255,240,0.05)'); sh.addColorStop(0.5, 'rgba(0,0,0,0.08)'); sh.addColorStop(0.8, 'rgba(0,4,18,0.6)'); sh.addColorStop(1, 'rgba(0,2,10,0.92)');
+  g.fillStyle = sh; g.fillRect(cx - R, cy - R, R * 2, R * 2);
+  g.fillStyle = 'rgba(3,8,18,0.3)'; g.fillRect(cx - R, cy - R, R * 2, R * 2);   // 작업 화면 대비를 위해 배경으로 눌러줌
+  g.restore();
+  const at = g.createRadialGradient(cx, cy, R * 0.985, cx, cy, R * 1.05);
+  at.addColorStop(0, 'rgba(120,190,255,0.55)'); at.addColorStop(0.35, 'rgba(80,150,255,0.18)'); at.addColorStop(1, 'rgba(60,120,255,0)');
+  g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.05, 0, 6.2832); g.arc(cx, cy, R * 0.985, 0, 6.2832, true); g.fill();
+}
+// 지구는 천천히 돌기 때문에 0.25초마다 오프스크린에 다시 그려 재사용 (소프트웨어 렌더링 환경 대비)
+let earthCv = null, earthT = -1, earthKey = '';
+function drawEarthCached(t) {
+  if (!earthCv) earthCv = document.createElement('canvas');
+  const key = cv.width + 'x' + cv.height;
+  if (key !== earthKey) { earthCv.width = cv.width; earthCv.height = cv.height; earthKey = key; earthT = -1; }
+  if (t - earthT > 0.25 || earthT < 0) {
+    earthT = t;
+    const g = earthCv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, earthCv.width, earthCv.height);
+    g.setTransform(DPR, 0, 0, DPR, 0, 0); drawEarth(g, t);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(earthCv, 0, 0); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+function drawBackground(t) {
+  const bg = ctx.createLinearGradient(0, 0, 0, VH);
+  bg.addColorStop(0, '#02040a'); bg.addColorStop(1, '#060b18');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, VH);
+  const sun = ctx.createRadialGradient(VW * 0.08, VH * 0.06, 0, VW * 0.08, VH * 0.06, VW * 0.45);
+  sun.addColorStop(0, 'rgba(255,240,220,0.22)'); sun.addColorStop(0.08, 'rgba(255,220,180,0.08)'); sun.addColorStop(1, 'rgba(255,200,150,0)');
+  ctx.fillStyle = sun; ctx.fillRect(0, 0, VW, VH);
+  for (const s of STARS) {
+    let x = ((s.x - cam.x * s.pf) % 2048 + 2048) % 2048, y = ((s.y - cam.y * s.pf) % 2048 + 2048) % 2048;
+    const a = s.a * (0.75 + 0.25 * Math.sin(t * 1.3 + s.tw));
+    ctx.fillStyle = `rgba(${s.hue},${a})`;
+    for (let ox = 0; ox < VW; ox += 2048) for (let oy = 0; oy < VH; oy += 2048) {
+      const xx = x + ox, yy = y + oy; if (xx < VW && yy < VH) ctx.fillRect(xx, yy, s.s, s.s);
+    }
+  }
+  drawEarthCached(t);
+}
+
+// 시설: 수거 구역 · 거주 포드 · 격납 역장 · 도킹 레일
+function drawDock(t) {
+  ctx.save();
+  ctx.setLineDash([14, 18]); ctx.strokeStyle = 'rgba(95,212,255,0.13)'; ctx.lineWidth = 2;
+  ctx.strokeRect(FIELD.x0, FIELD.y0, FIELD.x1 - FIELD.x0, FIELD.y1 - FIELD.y0); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(95,212,255,0.35)'; ctx.font = '600 14px ' + 'Consolas, monospace';
+  ctx.fillText('CONTAINMENT FIELD · 격납 역장', FIELD.x0 + 16, FIELD.y0 + 24);
+  // 도킹 레일
+  const railY = [SHIP_POS.y - 360, SHIP_POS.y + 330];
+  for (const ry of railY) {
+    ctx.fillStyle = '#1a222d'; ctx.fillRect(-1100, ry - 9, 2200, 18);
+    ctx.fillStyle = '#2a3542'; ctx.fillRect(-1100, ry - 9, 2200, 4);
+    for (let x = -1080; x < 1100; x += 60) { ctx.fillStyle = '#0f151d'; ctx.fillRect(x, ry - 5, 30, 10); }
+    for (let x = -1100; x <= 1100; x += 220) { ctx.fillStyle = (Math.floor(t * 2 + x) % 2) ? '#ff5a3c' : '#5a1a10'; ctx.fillRect(x - 3, ry - 3, 6, 6); }
+  }
+  // 하부 처리 시설 플랫폼
+  const py = 790;
+  ctx.fillStyle = '#121921'; ctx.fillRect(-1020, py, 2040, 170);
+  ctx.fillStyle = '#1d2733'; ctx.fillRect(-1020, py, 2040, 8);
+  for (let x = -1000; x < 1000; x += 80) { ctx.fillStyle = 'rgba(255,200,120,' + (0.25 + 0.2 * Math.sin(t * 2 + x)) + ')'; ctx.fillRect(x, py + 30, 10, 4); }
+  for (const z of ZONES) drawZone(z, t);
+  drawPod(t);
+  ctx.restore();
+}
+function drawZone(z, t) {
+  const w = z.x1 - z.x0, h = z.y1 - z.y0, cx = (z.x0 + z.x1) / 2;
+  ctx.fillStyle = '#0d131a'; ctx.fillRect(z.x0 - 14, z.y0 - 6, w + 28, h + 30);
+  const g = ctx.createLinearGradient(0, z.y0, 0, z.y1);
+  if (z.key === 'F') { g.addColorStop(0, 'rgba(40,10,0,0.9)'); g.addColorStop(0.6, 'rgba(160,40,0,0.85)'); g.addColorStop(1, 'rgba(255,140,40,0.95)'); }
+  else if (z.key === 'P') { g.addColorStop(0, 'rgba(0,25,10,0.9)'); g.addColorStop(1, 'rgba(20,90,45,0.9)'); }
+  else { g.addColorStop(0, 'rgba(0,10,30,0.9)'); g.addColorStop(1, 'rgba(25,60,130,0.9)'); }
+  ctx.fillStyle = g; ctx.fillRect(z.x0, z.y0, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(z.x0, z.y0, w, h); ctx.clip();
+  if (z.key === 'F') {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 14; i++) {
+      const fx = z.x0 + (i + 0.5) * w / 14, fh = 60 + 50 * Math.sin(t * 3 + i * 1.7) + 30 * Math.sin(t * 7.3 + i);
+      const fg = ctx.createLinearGradient(0, z.y1, 0, z.y1 - fh);
+      fg.addColorStop(0, 'rgba(255,170,60,0.55)'); fg.addColorStop(1, 'rgba(255,60,0,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx - 26, z.y1); ctx.quadraticCurveTo(fx + 10 * Math.sin(t * 4 + i), z.y1 - fh * 1.2, fx + 26, z.y1); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  } else if (z.key === 'P') {
+    for (let i = 0; i < 6; i++) {
+      const dx = z.x0 + (i + 0.5) * w / 6, dy = z.y1 - 30, rot = t * (i % 2 ? 2.4 : -2.4);
+      ctx.fillStyle = '#20302a'; ctx.beginPath(); ctx.arc(dx, dy, 34, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = '#7dff9a55'; ctx.lineWidth = 3;
+      for (let k = 0; k < 8; k++) { const a = rot + k * 0.785; ctx.beginPath(); ctx.moveTo(dx + Math.cos(a) * 14, dy + Math.sin(a) * 14); ctx.lineTo(dx + Math.cos(a) * 38, dy + Math.sin(a) * 38); ctx.stroke(); }
+    }
+  } else {
+    ctx.strokeStyle = 'rgba(106,168,255,0.18)'; ctx.lineWidth = 1;
+    for (let x = z.x0; x < z.x1; x += 30) { ctx.beginPath(); ctx.moveTo(x, z.y0); ctx.lineTo(x, z.y1); ctx.stroke(); }
+    for (let y = z.y0; y < z.y1; y += 30) { ctx.beginPath(); ctx.moveTo(z.x0, y); ctx.lineTo(z.x1, y); ctx.stroke(); }
+    for (let i = 0; i < 7; i++) { ctx.fillStyle = ['#3c5a8a', '#4a6ea8', '#2f4a72'][i % 3]; ctx.fillRect(z.x0 + 20 + i * 80, z.y1 - 50 - (i % 2) * 34, 64, 30); }
+  }
+  ctx.restore();
+  // 입구 경고 줄무늬
+  for (let x = z.x0; x < z.x1; x += 24) { ctx.fillStyle = ((x - z.x0) / 24) % 2 ? '#1a1a1a' : z.color; ctx.fillRect(x, z.y0 - 6, 12, 6); }
+  const glow = 0.4 + 0.2 * Math.sin(t * 2.5 + z.x0);
+  ctx.strokeStyle = `rgba(${z.rgb},${glow})`; ctx.lineWidth = 3; ctx.strokeRect(z.x0, z.y0, w, h);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = z.color; ctx.font = '800 30px "Segoe UI","Malgun Gothic",sans-serif'; ctx.fillText(z.name, cx, z.y0 - 44);
+  ctx.font = '700 12px Consolas, monospace'; ctx.fillStyle = `rgba(${z.rgb},0.7)`; ctx.fillText(z.en, cx, z.y0 - 26);
+  ctx.font = '500 13px "Segoe UI","Malgun Gothic",sans-serif'; ctx.fillStyle = 'rgba(210,225,240,0.75)'; ctx.fillText(z.desc, cx, z.y0 - 12);
+  ctx.textAlign = 'left';
+}
+function drawPod(t) {
+  const { x, y, r } = POD;
+  ctx.fillStyle = '#1b2430'; ctx.fillRect(x - r - 160, y - 8, 120, 16); ctx.fillRect(x + r, y - 6, 60, 12);
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = '#16243a'; ctx.fillRect(x - 30, y + s * (r + 10) + (s < 0 ? -90 : 0), 60, 90);
+    ctx.strokeStyle = '#3c5f8f'; ctx.lineWidth = 1;
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(x - 30, y + s * (r + 10) + (s < 0 ? -90 : 0) + i * 15); ctx.lineTo(x + 30, y + s * (r + 10) + (s < 0 ? -90 : 0) + i * 15); ctx.stroke(); }
+    ctx.fillStyle = '#2a3542'; ctx.fillRect(x - 4, y + s * r - (s < 0 ? 10 : 0), 8, 10);
+  }
+  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 4, x, y, r);
+  g.addColorStop(0, '#5e6b7a'); g.addColorStop(1, '#232c37');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#8a97a6'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.strokeStyle = '#3a4552'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, 6.283); ctx.stroke();
+  for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2; ctx.fillStyle = `rgba(255,214,140,${0.55 + 0.3 * Math.sin(t * 0.7 + i)})`; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82, 3.2, 0, 6.283); ctx.fill(); }
+  ctx.fillStyle = (Math.floor(t * 1.5) % 2) ? '#6dffa8' : '#1c4a33'; ctx.beginPath(); ctx.arc(x + r + 58, y, 4, 0, 6.283); ctx.fill();
+  ctx.textAlign = 'center'; ctx.fillStyle = '#cfe6ff'; ctx.font = '700 15px "Segoe UI","Malgun Gothic",sans-serif';
+  ctx.fillText('거주 포드 HAB-42', x, y - r - 108);
+  ctx.font = '500 12px "Segoe UI","Malgun Gothic",sans-serif'; ctx.fillStyle = 'rgba(200,220,240,0.7)';
+  ctx.fillText('E 보급 · Enter 교대 종료', x, y - r - 92); ctx.textAlign = 'left';
+}
+
+// 선체 타일 그래픽 (조각별 오프스크린 캐시에 그림)
+function drawTile(g, k) {
+  const W = S.W, i = k % W, j = (k / W) | 0, x = (i - 0.5) * T, y = (j - 0.5) * T, m = S.mat[k], h = hash2(i * 3 + S.index * 17, j * 7 + 1);
+  switch (m) {
+    case M.HULL: case M.VALVE: case M.NOZZLE: case M.DOOR: {
+      if (m === M.DOOR && S.doorOpen[k]) {
+        g.fillStyle = '#0c1118'; g.fillRect(x, y, T, T);
+        g.fillStyle = '#e8b923'; g.fillRect(x, y, T, 2); g.fillRect(x, y + T - 2, T, 2); break;
+      }
+      const l = 56 + h * 9;
+      g.fillStyle = `hsl(212,10%,${l}%)`; g.fillRect(x, y, T, T);
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x, y, T, 2.5);
+      g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(x, y + T - 2.5, T, 2.5);
+      g.strokeStyle = 'rgba(25,32,42,0.35)'; g.lineWidth = 0.8; g.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+      g.fillStyle = 'rgba(30,38,48,0.45)';
+      for (const [rx, ry] of [[3, 3], [T - 3, 3], [3, T - 3], [T - 3, T - 3]]) { g.beginPath(); g.arc(x + rx, y + ry, 0.9, 0, 6.283); g.fill(); }
+      if (h < 0.1) { const sg = g.createRadialGradient(x + T * 0.5, y + T * 0.5, 1, x + T * 0.5, y + T * 0.5, T * 0.7); sg.addColorStop(0, 'rgba(40,25,10,0.45)'); sg.addColorStop(1, 'rgba(40,25,10,0)'); g.fillStyle = sg; g.fillRect(x, y, T, T); }
+      if (m === M.VALVE) {
+        g.fillStyle = '#2a0f0f'; g.beginPath(); g.arc(x + T / 2, y + T / 2, 7, 0, 6.283); g.fill();
+        g.strokeStyle = '#ff4d4d'; g.lineWidth = 2; g.beginPath(); g.arc(x + T / 2, y + T / 2, 5.5, 0, 6.283); g.stroke();
+        for (let a = 0; a < 3; a++) { const an = a * 2.094; g.beginPath(); g.moveTo(x + T / 2, y + T / 2); g.lineTo(x + T / 2 + Math.cos(an) * 5.5, y + T / 2 + Math.sin(an) * 5.5); g.stroke(); }
+      } else if (m === M.NOZZLE) {
+        g.fillStyle = '#2f343c'; g.fillRect(x, y, T, T);
+        const ng = g.createRadialGradient(x + 4, y + T / 2, 1, x + 4, y + T / 2, T * 0.75);
+        ng.addColorStop(0, '#1a1210'); ng.addColorStop(0.6, '#4a3a30'); ng.addColorStop(1, '#2a2e35');
+        g.fillStyle = ng; g.beginPath(); g.ellipse(x + 6, y + T / 2, 7, T * 0.44, 0, 0, 6.283); g.fill();
+        g.strokeStyle = '#6b6f78'; g.lineWidth = 1; g.stroke();
+      } else if (m === M.DOOR) {
+        g.fillStyle = '#9da7b2'; g.fillRect(x + 2, y + 2, T - 4, T - 4);
+        g.fillStyle = '#e8b923'; g.fillRect(x, y, T, 2); g.fillRect(x, y + T - 2, T, 2);
+        g.fillStyle = '#222'; for (let s = 0; s < T; s += 6) g.fillRect(x + s, y, 3, 2);
+        g.fillStyle = '#4a5260'; g.fillRect(x + T / 2 - 0.6, y + 3, 1.2, T - 6);
+      }
+      break;
+    }
+    case M.ARMOR: {
+      const l = 36 + h * 8;
+      g.fillStyle = `hsl(214,12%,${l}%)`; g.fillRect(x, y, T, T);
+      g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x + 1, y + 1, T - 2, 2); g.fillRect(x + 1, y + 1, 2, T - 2);
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 1, y + T - 3, T - 2, 2); g.fillRect(x + T - 3, y + 1, 2, T - 2);
+      if (h > 0.9) { g.save(); g.beginPath(); g.rect(x, y, T, T); g.clip(); g.fillStyle = '#d9a21a'; for (let s = -T; s < T * 2; s += 8) { g.beginPath(); g.moveTo(x + s, y + T); g.lineTo(x + s + 4, y + T); g.lineTo(x + s + 4 + T, y); g.lineTo(x + s + T, y); g.fill(); } g.restore(); }
+      break;
+    }
+    case M.FRAME: case M.CLAMP: {
+      g.fillStyle = '#1f252e'; g.fillRect(x, y, T, T);
+      g.strokeStyle = '#46515f'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + T - 2, y + T - 2); g.moveTo(x + T - 2, y + 2); g.lineTo(x + 2, y + T - 2); g.stroke();
+      g.strokeStyle = '#3a4350'; g.lineWidth = 1.2; g.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+      g.fillStyle = '#5c6878'; g.beginPath(); g.arc(x + T / 2, y + T / 2, 1.8, 0, 6.283); g.fill();
+      if (m === M.CLAMP) {
+        g.strokeStyle = '#e8b923'; g.lineWidth = 3; g.strokeRect(x + 2, y + 2, T - 4, T - 4);
+        g.fillStyle = '#e8b923'; g.fillRect(x + T / 2 - 3, y + T / 2 - 3, 6, 6);
+      }
+      break;
+    }
+    default: break;
+  }
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function drawComp(g, c) {
+  const W = S.W; let mi = 1e9, ma = -1e9, mj = 1e9, mb = -1e9;
+  for (const k of c.tiles) { const i = k % W, j = (k / W) | 0; mi = Math.min(mi, i); ma = Math.max(ma, i); mj = Math.min(mj, j); mb = Math.max(mb, j); }
+  const x = (mi - 0.5) * T + 1, y = (mj - 0.5) * T + 1, w = (ma - mi + 1) * T - 2, h = (mb - mj + 1) * T - 2, cx = x + w / 2, cy = y + h / 2;
+  const hs = hash2(c.id, S.index);
+  switch (c.type) {
+    case M.COMPUTER: {
+      g.fillStyle = '#18212c'; roundRect(g, x, y, w, h, 2.5); g.fill(); g.strokeStyle = '#41536a'; g.lineWidth = 1.2; g.stroke();
+      const vert = h > w;
+      for (let s = 0; s < (vert ? h : w) - 6; s += 5) {
+        g.fillStyle = '#0b1118'; vert ? g.fillRect(x + 3, y + 3 + s, w - 6, 3) : g.fillRect(x + 3 + s, y + 3, 3, h - 6);
+        const led = hash2(c.id * 13 + s, 3); g.fillStyle = led < 0.33 ? '#3dff8a' : led < 0.66 ? '#4fd2ff' : '#ff6b5a';
+        vert ? g.fillRect(x + w - 6, y + 3.6 + s, 2, 1.8) : g.fillRect(x + 3.6 + s, y + h - 6, 1.8, 2);
+      }
+      break;
+    }
+    case M.SEAT: {
+      g.fillStyle = '#2a221c'; roundRect(g, x + 1, y + 1, w - 2, h - 2, 3); g.fill();
+      g.fillStyle = '#8a5a32'; roundRect(g, x + 3, y + 5, w - 6, h - 8, 3); g.fill();
+      g.fillStyle = '#a8703f'; roundRect(g, x + 5, y + 2, w - 10, 5, 2); g.fill();
+      g.strokeStyle = '#d9b26a'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 4, y + 7); g.lineTo(x + w - 4, y + h - 4); g.stroke();
+      break;
+    }
+    case M.CRATE: {
+      g.fillStyle = hs < 0.5 ? '#c4842a' : '#a86a20'; g.fillRect(x, y, w, h);
+      g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2;
+      for (let s = 4; s < w; s += 5) { g.beginPath(); g.moveTo(x + s, y); g.lineTo(x + s, y + h); g.stroke(); } g.restore();
+      g.strokeStyle = '#5a3a10'; g.lineWidth = 1.6; g.strokeRect(x + 0.8, y + 0.8, w - 1.6, h - 1.6);
+      if (w > T) { g.fillStyle = 'rgba(20,10,0,0.6)'; g.font = '700 8px Consolas,monospace'; g.textAlign = 'center'; g.fillText('K-42', cx, cy + 3); g.textAlign = 'left'; }
+      break;
+    }
+    case M.BATTERY: {
+      g.fillStyle = '#1e4a33'; roundRect(g, x + 1, y + 2, w - 2, h - 3, 2.5); g.fill(); g.strokeStyle = '#4fd38a'; g.lineWidth = 1.2; g.stroke();
+      g.fillStyle = '#9aa6b3'; g.fillRect(x + 4, y, 4, 3); g.fillRect(x + w - 8, y, 4, 3);
+      g.fillStyle = '#b8ff6a'; g.beginPath(); g.moveTo(cx + 1.5, y + 4); g.lineTo(cx - 3, cy + 1); g.lineTo(cx, cy + 1); g.lineTo(cx - 1.5, y + h - 3); g.lineTo(cx + 3, cy - 1); g.lineTo(cx, cy - 1); g.closePath(); g.fill();
+      break;
+    }
+    case M.O2CAN: {
+      g.fillStyle = '#e6eef5'; roundRect(g, x + 4, y + 1, w - 8, h - 2, 5); g.fill();
+      g.fillStyle = '#3b8bd6'; g.fillRect(x + 4, cy - 2, w - 8, 4);
+      g.fillStyle = '#6b7684'; g.fillRect(cx - 2, y, 4, 2.5);
+      break;
+    }
+    case M.FUELTANK: {
+      const tg = g.createLinearGradient(x, y, x + w, y + h); tg.addColorStop(0, '#d0503f'); tg.addColorStop(1, '#7a2219');
+      g.fillStyle = tg; roundRect(g, x + 1, y + 1, w - 2, h - 2, Math.min(w, h) * 0.45); g.fill();
+      g.strokeStyle = '#2a0b07'; g.lineWidth = 1.4; g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(x + 4, cy - 2, w - 8, 4);
+      g.fillStyle = '#ffd25a'; g.beginPath(); g.moveTo(cx, y + 5); g.lineTo(cx + 5, y + 13); g.lineTo(cx - 5, y + 13); g.closePath(); g.fill();
+      g.fillStyle = '#3a1a00'; g.fillRect(cx - 0.6, y + 7.5, 1.2, 3.5);
+      break;
+    }
+    case M.REACTOR: {
+      g.fillStyle = '#16212b'; roundRect(g, x, y, w, h, 5); g.fill(); g.strokeStyle = '#5b7a90'; g.lineWidth = 2; g.stroke();
+      g.strokeStyle = '#2d4456'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, Math.min(w, h) * 0.36, 0, 6.283); g.stroke();
+      const rg = g.createRadialGradient(cx, cy, 1, cx, cy, Math.min(w, h) * 0.3); rg.addColorStop(0, '#e9ffff'); rg.addColorStop(0.4, '#5ff0ff'); rg.addColorStop(1, '#0a3a4a');
+      g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, Math.min(w, h) * 0.28, 0, 6.283); g.fill();
+      g.fillStyle = '#ffd25a'; for (let a = 0; a < 3; a++) { const an = a * 2.094 - 1.57; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, Math.min(w, h) * 0.45, an - 0.35, an + 0.35); g.closePath(); g.globalAlpha = 0.35; g.fill(); g.globalAlpha = 1; }
+      break;
+    }
+  }
+  if (c.hp < 0.97) { g.fillStyle = `rgba(25,12,4,${(1 - c.hp) * 0.6})`; g.fillRect(x, y, w, h); g.strokeStyle = `rgba(0,0,0,${(1 - c.hp) * 0.8})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x + w * hs, y); g.lineTo(cx, cy); g.lineTo(x + w, y + h * hs); g.stroke(); }
+}
+function drawBolt(g, gx, gy) {
+  const x = gx * T, y = gy * T;
+  g.fillStyle = '#1a0f05'; g.beginPath(); g.arc(x, y, 3.4, 0, 6.283); g.fill();
+  g.fillStyle = '#ff9a3c'; g.beginPath();
+  for (let a = 0; a < 6; a++) { const an = a * 1.047; const px = x + Math.cos(an) * 2.6, py = y + Math.sin(an) * 2.6; a ? g.lineTo(px, py) : g.moveTo(px, py); }
+  g.closePath(); g.fill();
+}
+function drawCoolant(g, gx, gy, dir) {
+  const x = gx * T, y = gy * T;
+  g.fillStyle = '#062a33'; dir ? g.fillRect(x - 6, y - 3, 12, 6) : g.fillRect(x - 3, y - 6, 6, 12);
+  g.fillStyle = '#4ff0ff'; dir ? g.fillRect(x - 4.5, y - 1.5, 9, 3) : g.fillRect(x - 1.5, y - 4.5, 3, 9);
+}
+function renderBodyCache(b) {
+  const W = S.W, H = S.H, own = S.owner, id = b.id;
+  const pw = Math.ceil(((b.maxI - b.minI + 1) * T + PAD * 2) * CS), ph = Math.ceil(((b.maxJ - b.minJ + 1) * T + PAD * 2) * CS);
+  if (!b.cv) b.cv = document.createElement('canvas');
+  if (b.cv.width !== pw || b.cv.height !== ph) { b.cv.width = pw; b.cv.height = ph; }
+  const g = b.cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, pw, ph);
+  g.setTransform(CS, 0, 0, CS, (PAD - (b.minI - 0.5) * T) * CS, (PAD - (b.minJ - 0.5) * T) * CS);
+  const drawn = new Set();
+  for (const k of b.tiles) { const c = S.comp[k]; if (c >= 0) { if (!drawn.has(c)) { drawn.add(c); drawComp(g, S.comps[c]); } } else drawTile(g, k); }
+  const seams = [];
+  g.beginPath();
+  for (const k of b.tiles) {
+    const i = k % W, j = (k / W) | 0, x0 = (i - 0.5) * T, y0 = (j - 0.5) * T, x1 = x0 + T, y1 = y0 + T;
+    const sR = i < W - 1 && own[k + 1] === id, sL = i > 0 && own[k - 1] === id, sD = j < H - 1 && own[k + W] === id, sU = j > 0 && own[k - W] === id;
+    if (!sR) { g.moveTo(x1, y0); g.lineTo(x1, y1); } else if (S.bR[k] <= 0) seams.push(x1, y0, x1, y1);
+    if (!sL) { g.moveTo(x0, y0); g.lineTo(x0, y1); }
+    if (!sD) { g.moveTo(x0, y1); g.lineTo(x1, y1); } else if (S.bD[k] <= 0) seams.push(x0, y1, x1, y1);
+    if (!sU) { g.moveTo(x0, y0); g.lineTo(x1, y0); }
+  }
+  g.strokeStyle = 'rgba(4,7,11,0.95)'; g.lineWidth = 1.8; g.stroke();
+  if (seams.length) {
+    g.beginPath(); for (let s = 0; s < seams.length; s += 4) { g.moveTo(seams[s], seams[s + 1]); g.lineTo(seams[s + 2], seams[s + 3]); }
+    g.strokeStyle = 'rgba(8,4,2,0.95)'; g.lineWidth = 2.4; g.stroke(); g.strokeStyle = 'rgba(255,110,30,0.5)'; g.lineWidth = 0.8; g.stroke();
+  }
+  for (const k of b.tiles) {
+    const i = k % W, j = (k / W) | 0;
+    if (i < W - 1 && own[k + 1] === id && S.bR[k] > 0) { const t = S.tR[k]; if (t === BT.BOLT) drawBolt(g, i + 0.5, j); else if (t === BT.COOLANT) drawCoolant(g, i + 0.5, j, 0); }
+    if (j < H - 1 && own[k + W] === id && S.bD[k] > 0) { const t = S.tD[k]; if (t === BT.BOLT) drawBolt(g, i, j + 0.5); else if (t === BT.COOLANT) drawCoolant(g, i, j + 0.5, 1); }
+  }
+  b.cx0 = (b.minI - 0.5 - b.ox) * T - PAD; b.cy0 = (b.minJ - 0.5 - b.oy) * T - PAD; b.cw = pw / CS; b.ch = ph / CS;
+  b.cacheDirty = 0; b.cacheT = performance.now();
+}
+
+// 월드 요소
+let view = { x0: 0, y0: 0, x1: 0, y1: 0 };
+const inView = (x, y, r) => x + r > view.x0 && x - r < view.x1 && y + r > view.y0 && y - r < view.y1;
+function roomAnchor(r) {
+  let fb = null;
+  for (const k of r.walls) { const b = S.bmap.get(S.owner[k]); if (!b) continue; if (b.static) return b; if (!fb) fb = b; }
+  return fb;
+}
+function drawRooms(scan) {
+  for (const r of S.rooms) {
+    const b = roomAnchor(r); if (!b || !inView(b.x, b.y, b.r)) continue;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
+    ctx.beginPath();
+    for (const k of r.cells) { const i = k % S.W, j = (k / S.W) | 0; ctx.rect((i - b.ox - 0.5) * T, (j - b.oy - 0.5) * T, T, T); }
+    if (scan) ctx.fillStyle = r.pressure > 0 ? 'rgba(70,150,255,0.32)' : 'rgba(120,130,150,0.08)';
+    else ctx.fillStyle = r.pressure > 0 ? `rgba(60,110,190,${0.16 + 0.04 * Math.sin(nowT * 2 + r.id)})` : 'rgba(18,24,32,0.55)';
+    ctx.fill();
+    if (scan) {
+      const p = [(r.cx - b.ox) * T, (r.cy - b.oy) * T];
+      ctx.rotate(-b.a); const rx = Math.cos(b.a) * p[0] - Math.sin(b.a) * p[1], ry = Math.sin(b.a) * p[0] + Math.cos(b.a) * p[1];
+      ctx.textAlign = 'center'; ctx.font = '700 10px Consolas,monospace';
+      ctx.fillStyle = r.pressure > 0 ? '#9fd0ff' : 'rgba(160,170,190,0.6)';
+      ctx.fillText(r.pressure > 0 ? '1.0atm' : '진공', rx, ry + 4); ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+}
+function drawBodies() {
+  const now = performance.now();
+  for (const b of S.bodies) {
+    if (!inView(b.x, b.y, b.r + 10)) continue;
+    if (b.cacheDirty === 2 || !b.cv || (b.cacheDirty === 1 && (b.tiles.length < 160 || now - b.cacheT > 140))) renderBodyCache(b);
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
+    ctx.drawImage(b.cv, b.cx0, b.cy0, b.cw, b.ch);
+    ctx.restore();
+  }
+}
+function drawClampBeams(t) {
+  if (S.clampsReleased || S.arriveT < 1) return;
+  for (const b of S.bodies) {
+    if (!b.static) continue;
+    for (const k of b.tiles) {
+      if (S.mat[k] !== M.CLAMP) continue;
+      const p = l2w(b, k % S.W, (k / S.W) | 0);
+      for (const ry of [SHIP_POS.y - 360, SHIP_POS.y + 330]) {
+        const g = ctx.createLinearGradient(0, p[1], 0, ry);
+        g.addColorStop(0, 'rgba(255,210,90,0.35)'); g.addColorStop(1, 'rgba(255,210,90,0.04)');
+        ctx.fillStyle = g; ctx.fillRect(p[0] - 3, Math.min(p[1], ry), 6, Math.abs(ry - p[1]));
+      }
+      ctx.strokeStyle = `rgba(255,210,90,${0.5 + 0.3 * Math.sin(t * 4)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p[0], p[1], 13, 0, 6.283); ctx.stroke();
+    }
+  }
+}
+function drawHotBonds() {
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  for (const key of S.hot) {
+    const k = key >> 1, dir = key & 1, h = (dir ? S.heatD : S.heatR)[k]; if (h <= 0.02) continue;
+    const b = S.bmap.get(S.owner[k]); if (!b) continue;
+    const i = k % S.W, j = (k / S.W) | 0;
+    const p1 = dir ? l2w(b, i - 0.5, j + 0.5) : l2w(b, i + 0.5, j - 0.5), p2 = l2w(b, i + 0.5, j + 0.5);
+    ctx.strokeStyle = `rgba(255,${90 + 100 * h | 0},30,${0.35 * h})`; ctx.lineWidth = 8 * h + 2;
+    ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,${200 + 55 * h | 0},${120 + 135 * h | 0},${Math.min(1, h * 1.2)})`; ctx.lineWidth = 1.8; ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
+}
+function drawHazardFx(t) {
+  for (const c of S.comps) {
+    if (!c.alive) continue;
+    const isR = c.type === M.REACTOR;
+    if (!isR && c.heat < 0.05) continue;
+    const p = compPos(c); if (!p || !inView(p[0], p[1], 80)) continue;
+    ctx.globalCompositeOperation = 'lighter';
+    if (isR) {
+      const R = S.reactor, cd = R && R.state === 'countdown';
+      const pulse = 0.5 + 0.5 * Math.sin(t * (cd ? 10 : 2.5));
+      const g = ctx.createRadialGradient(p[0], p[1], 2, p[0], p[1], T * (cd ? 3.4 : 2.4));
+      g.addColorStop(0, cd ? `rgba(255,80,60,${0.5 + 0.3 * pulse})` : `rgba(90,240,255,${0.35 + 0.2 * pulse})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], T * 3.4, 0, 6.283); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      if (cd) { ctx.textAlign = 'center'; ctx.font = '800 16px Consolas,monospace'; ctx.fillStyle = '#ff6b5a'; ctx.fillText('T-' + R.timer.toFixed(1), p[0], p[1] - T * 1.9); ctx.textAlign = 'left'; }
+    }
+    if (c.heat >= 0.05) {
+      ctx.globalCompositeOperation = 'lighter';
+      const pulse = 0.5 + 0.5 * Math.sin(t * (6 + c.heat * 18));
+      const g = ctx.createRadialGradient(p[0], p[1], 2, p[0], p[1], T * (1.2 + c.heat));
+      g.addColorStop(0, `rgba(255,${120 - c.heat * 80 | 0},40,${0.3 + 0.5 * c.heat * pulse})`); g.addColorStop(1, 'rgba(255,40,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], T * 2.3, 0, 6.283); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      if (c.heat > 0.25) { ctx.textAlign = 'center'; ctx.font = '800 12px Consolas,monospace'; ctx.fillStyle = '#ffb0a0'; ctx.fillText('과열 ' + Math.round(c.heat * 100) + '%', p[0], p[1] - T * 1.3); ctx.textAlign = 'left'; }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+function drawTethers(t) {
+  ctx.lineCap = 'round';
+  for (const te of tethers) {
+    const A = S.bmap.get(te.a.id); if (!A) continue;
+    const pa = l2w(A, te.a.u, te.a.v), pb = tetherEnd(te.b); if (!pb) continue;
+    const ten = te.tension || 0, d = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), slack = Math.max(0, te.rest - d);
+    const mx = (pa[0] + pb[0]) / 2, my = (pa[1] + pb[1]) / 2, nx = -(pb[1] - pa[1]) / (d || 1), ny = (pb[0] - pa[0]) / (d || 1), sag = Math.min(60, slack * 0.4) * Math.sin(t * 2);
+    ctx.strokeStyle = `rgba(${lerp(120, 255, ten) | 0},${lerp(220, 110, ten) | 0},255,0.85)`; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.quadraticCurveTo(mx + nx * sag, my + ny * sag, pb[0], pb[1]); ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(200,120,255,0.18)'; ctx.lineWidth = 6; ctx.stroke(); ctx.globalCompositeOperation = 'source-over';
+    for (const p of [pa, pb]) { ctx.fillStyle = '#c77dff'; ctx.beginPath(); ctx.arc(p[0], p[1], 3.5, 0, 6.283); ctx.fill(); }
+  }
+  if (pendingTether) {
+    const A = S.bmap.get(pendingTether.id);
+    if (A) {
+      const pa = l2w(A, pendingTether.u, pendingTether.v);
+      ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(199,125,255,0.8)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(Input.wx, Input.wy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#c77dff'; ctx.beginPath(); ctx.arc(pa[0], pa[1], 4, 0, 6.283); ctx.fill();
+      const z = zoneAt(Input.wx, Input.wy);
+      ctx.font = '700 12px "Segoe UI","Malgun Gothic",sans-serif'; ctx.fillStyle = z ? z.color : '#d8b8ff';
+      ctx.fillText(z ? `F: ${z.name}로 견인` : 'F: 연결 지점 지정', Input.wx + 14, Input.wy - 12);
+    }
+  }
+  ctx.lineCap = 'butt';
+}
+function drawGrapple(t) {
+  if (!grab) return;
+  const b = S.bmap.get(grab.id); if (!b) return;
+  const g = l2w(b, grab.u, grab.v), hx = P.x + Math.cos(P.aim) * 10, hy = P.y + Math.sin(P.aim) * 10;
+  const dx = g[0] - hx, dy = g[1] - hy, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+  ctx.globalCompositeOperation = 'lighter';
+  for (let s = 0; s < 3; s++) {
+    ctx.strokeStyle = `rgba(95,212,255,${0.25 + 0.15 * s})`; ctx.lineWidth = 3 - s * 0.8;
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) { const f = i / 24, w = Math.sin(f * Math.PI) * Math.sin(t * 14 + f * 12 + s * 2) * (4 + grab.tension * 6); const x = hx + dx * f + nx * w, y = hy + dy * f + ny * w; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  const rg = ctx.createRadialGradient(g[0], g[1], 1, g[0], g[1], 16); rg.addColorStop(0, 'rgba(160,240,255,0.8)'); rg.addColorStop(1, 'rgba(60,180,255,0)');
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(g[0], g[1], 16, 0, 6.283); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+}
+function drawParticles() {
+  for (const p of parts) {
+    const a = p.life / p.max;
+    switch (p.t) {
+      case 'spark': ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = p.color; ctx.globalAlpha = a; ctx.lineWidth = p.size;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; break;
+      case 'smoke': ctx.fillStyle = `rgba(${p.col},${a * 0.35})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.283); ctx.fill(); break;
+      case 'fire': { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
+        g.addColorStop(0, `rgba(255,${180 * a + 60 | 0},${80 * a | 0},${a})`); g.addColorStop(1, 'rgba(255,60,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.283); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; break; }
+      case 'flash': { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+        g.addColorStop(0, `rgba(${p.col},${a})`); g.addColorStop(1, `rgba(${p.col},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; break; }
+      case 'ring': ctx.strokeStyle = `rgba(${p.col},${a * 0.7})`; ctx.lineWidth = 3 * a + 1; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 - a) + 4, 0, 6.283); ctx.stroke(); break;
+      case 'debris': ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, a * 2); ctx.fillStyle = p.col; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6); ctx.restore(); ctx.globalAlpha = 1; break;
+      case 'arc': { ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,250,150,${a})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(p.x, p.y);
+        for (let i = 1; i < 7; i++) { const f = i / 7; ctx.lineTo(lerp(p.x, p.x2, f) + rand(-7, 7), lerp(p.y, p.y2, f) + rand(-7, 7)); } ctx.lineTo(p.x2, p.y2); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; break; }
+      case 'text': ctx.globalAlpha = Math.min(1, a * 1.6); ctx.fillStyle = p.color; ctx.font = `800 ${p.size}px Consolas,"Malgun Gothic",monospace`; ctx.textAlign = 'center';
+        ctx.fillText(p.text, p.x, p.y); ctx.textAlign = 'left'; ctx.globalAlpha = 1; break;
+    }
+  }
+}
+function drawPlayer(t) {
+  const x = P.x, y = P.y, a = P.aim;
+  ctx.globalCompositeOperation = 'lighter';
+  if (P.tx || P.ty) {
+    const fl = P.boosting ? 26 : 14, px = -P.ty, py = P.tx;
+    for (const s of [-1, 1]) {
+      const bx = x - P.tx * 7 + px * s * 4, by = y - P.ty * 7 + py * s * 4, ex = bx - P.tx * fl * rand(0.8, 1.15), ey = by - P.ty * fl * rand(0.8, 1.15);
+      const g = ctx.createLinearGradient(bx, by, ex, ey); g.addColorStop(0, 'rgba(200,235,255,0.9)'); g.addColorStop(1, 'rgba(80,160,255,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = P.boosting ? 4 : 3; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    }
+  }
+  if (P.braking) for (let i = 0; i < 4; i++) { const an = i * 1.57 + t * 3; ctx.fillStyle = 'rgba(180,220,255,0.35)'; ctx.beginPath(); ctx.arc(x + Math.cos(an) * 12, y + Math.sin(an) * 12, 2.5, 0, 6.283); ctx.fill(); }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = '#4e5866'; roundRect(ctx, -13, -7.5, 7, 15, 2); ctx.fill();
+  ctx.fillStyle = '#ff9a3c'; ctx.fillRect(-12, -6, 1.5, 12);
+  ctx.fillStyle = '#e4e9ee'; ctx.beginPath(); ctx.ellipse(-1, 0, 7.5, 8.5, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#8a96a3'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#ff9a3c'; ctx.fillRect(-4, -8, 2, 16);
+  ctx.fillStyle = '#d6dde4'; ctx.fillRect(2, 2.5, 9, 3.4); ctx.fillRect(2, -6, 7, 3.2);
+  ctx.fillStyle = '#353c48'; ctx.fillRect(9, 1.8, 9, 4.8);
+  ctx.fillStyle = Tool.mode === 'line' ? '#ff9a3c' : '#ff5a5a'; ctx.fillRect(17, 2.8, 2.6, 2.6);
+  ctx.fillStyle = grab ? '#9ff0ff' : '#5fd4ff'; ctx.beginPath(); ctx.arc(10, -4.4, 2.2, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#f2f5f8'; ctx.beginPath(); ctx.arc(1.5, 0, 5.6, 0, 6.283); ctx.fill();
+  const vg = ctx.createLinearGradient(1, -4, 7, 4); vg.addColorStop(0, '#ffe39a'); vg.addColorStop(1, '#7a4a0a');
+  ctx.fillStyle = vg; ctx.beginPath(); ctx.ellipse(3.6, 0, 3, 4.1, 0, 0, 6.283); ctx.fill();
+  ctx.restore();
+  if (P.hurtT > 0.05) { ctx.fillStyle = `rgba(255,60,60,${P.hurtT * 0.35})`; ctx.beginPath(); ctx.arc(x, y, 13, 0, 6.283); ctx.fill(); }
+  if (P.stun > 0) for (let i = 0; i < 2; i++) addPart({ t: 'arc', x: x + rand(-10, 10), y: y + rand(-10, 10), x2: x + rand(-10, 10), y2: y + rand(-10, 10), life: 0.06, max: 0.06 });
+}
+function drawBeam(t) {
+  const hx = P.x + Math.cos(P.aim) * 18, hy = P.y + Math.sin(P.aim) * 18;
+  if (Tool.cutting) {
+    const f = 0.8 + Math.random() * 0.4, al = Tool.hit ? 1 : 0.45;
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(255,120,30,${0.22 * al})`; ctx.lineWidth = 10 * f; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(Tool.ix, Tool.iy); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,154,60,${0.7 * al})`; ctx.lineWidth = 3.5 * f; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,245,220,${al})`; ctx.lineWidth = 1.4; ctx.stroke();
+    if (Tool.hit) {
+      const r = (ST.kerf * T + 8) * f, g = ctx.createRadialGradient(Tool.ix, Tool.iy, 0, Tool.ix, Tool.iy, r);
+      g.addColorStop(0, 'rgba(255,250,230,0.95)'); g.addColorStop(0.3, 'rgba(255,170,60,0.6)'); g.addColorStop(1, 'rgba(255,80,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(Tool.ix, Tool.iy, r, 0, 6.283); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
+  }
+  if (Tool.pulse > 0) {
+    const a = Tool.pulse / 0.12;
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,90,90,${a * 0.6})`; ctx.lineWidth = 6 * a;
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(Tool.ix, Tool.iy); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,235,235,${a})`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalCompositeOperation = 'source-over';
+  }
+}
+function drawScanner(t) {
+  ctx.fillStyle = 'rgba(0,10,24,0.6)'; ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+  drawRooms(true);
+  const W = S.W, H = S.H, own = S.owner, col = { F: 'rgba(255,138,60,0.30)', P: 'rgba(125,255,154,0.26)', B: 'rgba(106,168,255,0.42)' };
+  for (const b of S.bodies) {
+    if (!inView(b.x, b.y, b.r)) continue;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
+    const id = b.id, ox = b.ox, oy = b.oy, paths = { F: new Path2D(), P: new Path2D(), B: new Path2D() }, edge = new Path2D();
+    for (const k of b.tiles) {
+      const i = k % W, j = (k / W) | 0, x0 = (i - ox - 0.5) * T, y0 = (j - oy - 0.5) * T;
+      const d = MAT[S.mat[k]].dest; if (d) paths[d].rect(x0, y0, T, T);
+      if (!(i < W - 1 && own[k + 1] === id)) { edge.moveTo(x0 + T, y0); edge.lineTo(x0 + T, y0 + T); }
+      if (!(i > 0 && own[k - 1] === id)) { edge.moveTo(x0, y0); edge.lineTo(x0, y0 + T); }
+      if (!(j < H - 1 && own[k + W] === id)) { edge.moveTo(x0, y0 + T); edge.lineTo(x0 + T, y0 + T); }
+      if (!(j > 0 && own[k - W] === id)) { edge.moveTo(x0, y0); edge.lineTo(x0 + T, y0); }
+    }
+    for (const d of ['F', 'P', 'B']) { ctx.fillStyle = col[d]; ctx.fill(paths[d]); }
+    ctx.strokeStyle = 'rgba(95,212,255,0.85)'; ctx.lineWidth = 1.3; ctx.stroke(edge);
+    // 전선관 · 연료 파이프 · 볼트 · 냉각선
+    const wire = new Path2D(), pipe = new Path2D(), bolts = [], cool = [];
+    for (const k of b.tiles) {
+      const i = k % W, j = (k / W) | 0, x = (i - ox) * T, y = (j - oy) * T;
+      if (i < W - 1 && own[k + 1] === id && S.bR[k] > 0) {
+        const o = S.oR[k]; if (o & OV.WIRE) { wire.moveTo(x, y - 3); wire.lineTo(x + T, y - 3); } if (o & OV.PIPE) { pipe.moveTo(x, y + 3); pipe.lineTo(x + T, y + 3); }
+        if (S.tR[k] === BT.BOLT) bolts.push(x + T / 2, y); else if (S.tR[k] === BT.COOLANT) cool.push(x + T / 2, y);
+      }
+      if (j < H - 1 && own[k + W] === id && S.bD[k] > 0) {
+        const o = S.oD[k]; if (o & OV.WIRE) { wire.moveTo(x - 3, y); wire.lineTo(x - 3, y + T); } if (o & OV.PIPE) { pipe.moveTo(x + 3, y); pipe.lineTo(x + 3, y + T); }
+        if (S.tD[k] === BT.BOLT) bolts.push(x, y + T / 2); else if (S.tD[k] === BT.COOLANT) cool.push(x, y + T / 2);
+      }
+    }
+    ctx.lineCap = 'round';
+    if (!b.hasBattery) ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = b.hasBattery ? `rgba(255,236,90,${0.7 + 0.3 * Math.sin(t * 8)})` : 'rgba(255,236,90,0.35)'; ctx.lineWidth = 2; ctx.stroke(wire); ctx.setLineDash([]);
+    if (!b.hasFuel) ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = b.hasFuel ? 'rgba(255,120,40,0.95)' : 'rgba(255,120,40,0.35)'; ctx.lineWidth = 3; ctx.stroke(pipe); ctx.setLineDash([]);
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#ffb347'; for (let s = 0; s < bolts.length; s += 2) { ctx.beginPath(); ctx.arc(bolts[s], bolts[s + 1], 3, 0, 6.283); ctx.fill(); }
+    ctx.fillStyle = '#4ff0ff'; for (let s = 0; s < cool.length; s += 2) ctx.fillRect(cool[s] - 4, cool[s + 1] - 4, 8, 8);
+    ctx.restore();
+  }
+  ctx.textAlign = 'center'; ctx.font = '800 13px "Segoe UI",sans-serif';
+  for (const c of S.comps) {
+    if (!c.alive || !MAT[c.type].hazard) continue;
+    const p = compPos(c); if (!p || !inView(p[0], p[1], 40)) continue;
+    const icon = { fuel: '⛽', battery: '⚡', o2: 'O₂', reactor: '☢' }[MAT[c.type].hazard];
+    ctx.strokeStyle = 'rgba(255,80,80,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p[0], p[1], T * (c.type === M.REACTOR || c.type === M.FUELTANK ? 1.25 : 0.75), 0, 6.283); ctx.stroke();
+    ctx.fillStyle = '#ffdede'; ctx.fillText(icon, p[0], p[1] + 5);
+  }
+  for (const r of S.rooms) {
+    if (r.valveK < 0) continue; const b = S.bmap.get(S.owner[r.valveK]); if (!b) continue;
+    const p = l2w(b, r.valveK % W, (r.valveK / W) | 0);
+    ctx.strokeStyle = r.pressure > 0 ? `rgba(255,90,90,${0.6 + 0.4 * Math.sin(t * 6)})` : 'rgba(109,255,168,0.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p[0], p[1], 12, 0, 6.283); ctx.stroke();
+    if (r.pressure > 0) { ctx.fillStyle = '#ff9a9a'; ctx.font = '700 10px "Segoe UI",sans-serif'; ctx.fillText('밸브', p[0], p[1] - 16); }
+  }
+  ctx.textAlign = 'left';
+}
+function drawWorldUI(t) {
+  const it = Tool.interact;
+  if (it && !P.dead) {
+    ctx.strokeStyle = `rgba(255,210,90,${0.5 + 0.4 * Math.sin(t * 6)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(it.x, it.y, it.kind === 'pod' ? POD.r + 12 : 16, 0, 6.283); ctx.stroke();
+    if (ventState && it.kind === 'valve') {
+      ctx.strokeStyle = '#6dffa8'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(it.x, it.y, 22, -1.57, -1.57 + 6.283 * ventState.t); ctx.stroke();
+    }
+  }
+  if (clampHold > 0) {
+    ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(P.x, P.y, 24, -1.57, -1.57 + 6.283 * clampHold / 1.2); ctx.stroke();
+    ctx.fillStyle = '#ffd25a'; ctx.font = '700 12px "Segoe UI","Malgun Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.fillText('클램프 해제', P.x, P.y - 32); ctx.textAlign = 'left';
+  }
+  // 조준 대상 표시 (집게·테더 가능 조각)
+  if (!grab && !P.dead) {
+    const h = bodyAt(Input.wx, Input.wy, 6);
+    if (h && !h.b.static) {
+      const b = h.b, r = Math.min(b.r, 160) * 0.75 + 8, s = 10;
+      ctx.strokeStyle = 'rgba(95,212,255,0.6)'; ctx.lineWidth = 1.5;
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = b.x + dx * r, cy = b.y + dy * r; ctx.beginPath(); ctx.moveTo(cx - dx * s, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy - dy * s); ctx.stroke(); }
+    }
+  }
+  // 사거리 표시
+  const d = Math.hypot(Input.wx - P.x, Input.wy - P.y);
+  if (!P.dead && d > ST.cutRange && !grab) {
+    ctx.setLineDash([4, 8]); ctx.strokeStyle = 'rgba(255,154,60,0.25)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(P.x, P.y, ST.cutRange, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+function drawScreenFx(t) {
+  if (!S || !P) return;
+  if (P.hurtT > 0.03) { const g = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.3, VW / 2, VH / 2, VH * 0.85); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(255,30,30,${P.hurtT * 0.45})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
+  if (P.o2 < 30 && G.state === 'play') { const a = (1 - P.o2 / 30) * (0.25 + 0.15 * Math.sin(t * 4)); const g = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.25, VW / 2, VH / 2, VH * 0.8); g.addColorStop(0, 'rgba(0,0,30,0)'); g.addColorStop(1, `rgba(0,10,40,${a + P.hypoxia * 0.1})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
+  if (P.rad > 0) { ctx.fillStyle = `rgba(120,255,120,${P.rad * 0.5})`; for (let i = 0; i < 60 * P.rad; i++) ctx.fillRect(Math.random() * VW, Math.random() * VH, 2, 2); }
+  if (Tool.scanner) {
+    ctx.fillStyle = 'rgba(95,212,255,0.035)'; for (let y = (t * 40) % 4; y < VH; y += 4) ctx.fillRect(0, y, VW, 1);
+    ctx.strokeStyle = 'rgba(95,212,255,0.35)'; ctx.lineWidth = 2; ctx.strokeRect(6, 6, VW - 12, VH - 12);
+  }
+  // 화면 밖 거주 포드 방향 표시
+  const sx = (POD.x - cam.x) * cam.z + VW / 2, sy = (POD.y - cam.y) * cam.z + VH / 2;
+  if (G.state === 'play' && (sx < 0 || sx > VW || sy < 0 || sy > VH)) {
+    const ang = Math.atan2(sy - VH / 2, sx - VW / 2), ex = clamp(sx, 40, VW - 330), ey = clamp(sy, 90, VH - 120);
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang); ctx.fillStyle = 'rgba(109,255,168,0.8)';
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -7); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = 'rgba(109,255,168,0.8)'; ctx.font = '700 11px "Segoe UI","Malgun Gothic",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('포드 ' + Math.round(Math.hypot(P.x - POD.x, P.y - POD.y) / T) + 'm', ex, ey + 22); ctx.textAlign = 'left';
+  }
+}
+function drawCursor() {
+  if (G.state !== 'play') return;
+  const x = Input.sx, y = Input.sy, col = grab ? '#5fd4ff' : Tool.mode === 'line' ? '#ff9a3c' : '#ff5a5a';
+  ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.lineTo(x - 5, y); ctx.moveTo(x + 5, y); ctx.lineTo(x + 15, y); ctx.moveTo(x, y - 15); ctx.lineTo(x, y - 5); ctx.moveTo(x, y + 5); ctx.lineTo(x, y + 15); ctx.stroke();
+  if (Tool.mode === 'pierce' && Tool.cool > 0) { ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -1.57, -1.57 + 6.283 * (1 - Tool.cool / ST.pierceCd)); ctx.stroke(); }
+}
+function render() {
+  nowT = performance.now() / 1000;
+  const t = nowT;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBackground(t);
+  const shx = (Math.random() - 0.5) * cam.shake, shy = (Math.random() - 0.5) * cam.shake;
+  ctx.save();
+  ctx.translate(VW / 2, VH / 2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x + shx, -cam.y + shy);
+  view = { x0: cam.x - VW / 2 / cam.z - 40, x1: cam.x + VW / 2 / cam.z + 40, y0: cam.y - VH / 2 / cam.z - 40, y1: cam.y + VH / 2 / cam.z + 40 };
+  drawDock(t);
+  if (S && P) {
+    drawClampBeams(t);
+    drawRooms(false);
+    drawBodies();
+    drawHotBonds();
+    drawHazardFx(t);
+    drawTethers(t);
+    drawGrapple(t);
+    drawParticles();
+    if (G.state === 'play' || G.state === 'pause') { drawPlayer(t); drawBeam(t); }
+    if (Tool.scanner && G.state === 'play') drawScanner(t);
+    if (G.state === 'play') drawWorldUI(t);
+  }
+  ctx.restore();
+  drawScreenFx(t);
+  drawCursor();
+}
+
+// ───────────────────────── 선박 호출 · 교대 ─────────────────────────
+function spawnShip(index) {
+  S = genShip(index);
+  const all = []; for (let k = 0; k < S.mat.length; k++) if (S.mat[k]) all.push(k);
+  const b = makeBody(all);
+  b.x = SHIP_POS.x + (b.ox - (S.W - 1) / 2) * T; b.y = SHIP_POS.y + (b.oy - (S.H - 1) / 2) * T; updateCS(b);
+  splitBody(b);
+  for (const bb of S.bodies) bb.homeX = bb.x;
+  S.arriveT = 0;
+  return S;
+}
+function showHUD(on) {
+  $('hud').classList.toggle('hidden', !on);
+  document.body.classList.toggle('playing', on);
+}
+function hideOverlays() { for (const id of ['title', 'help', 'pause', 'pod', 'ending', 'confirm']) $(id).classList.add('hidden'); }
+function startShift() {
+  hideOverlays();
+  G.state = 'play';
+  P = newPlayer();
+  Tool.mode = 'line'; Tool.scanner = false; tethers = []; grab = null; pendingTether = null; ventState = null; physAcc = 0; clampHold = 0;
+  Input.lmb = Input.rmb = false; Input.lmbLock = true;
+  cam.x = P.x + 200; cam.y = P.y; cam.z = cam.tz = clamp(1.15 - S.W / 110, 0.62, 1);   // 큰 선박일수록 넓게
+  showHUD(true);
+  if (S.arriveT < 1) toast(`예인선 도착: <b>${S.info.name}</b> · ${S.info.corpName} ${S.info.cls}`, 'warn');
+  toast(`교대 ${G.shift} 시작 — 잔여 채무 ${fmtCr(G.debt)}`);
+  updateHUD(); saveGame();
+}
+function endShift(reason, detail) {
+  if (G.state !== 'play' && G.state !== 'pause') return;
+  silenceLoops(); grab = null; pendingTether = null; tethers = []; ventState = null;
+  const L = G.ledger;
+  if (reason === 'abort') L.rescue += Math.round(300000 * (1 + S.tier * 0.1));
+  const rent = Math.round(300000 * (1 + G.shipIndex * 0.04));
+  const suitRepair = Math.round(Math.max(0, ST.suitMax - P.suit) * 14000);
+  const income = Math.round(L.income), garnish = Math.round(income * GARNISH), interest = Math.round(G.debt * INTEREST);
+  const net = income - Math.round(L.penalty) - L.supplies - L.rescue - rent - suitRepair - garnish;
+  G.wallet += net;
+  G.debt += interest - garnish;
+  let converted = 0;
+  if (G.wallet < 0) { converted = -G.wallet; G.debt += converted; G.wallet = 0; }
+  G.stats.paid += garnish; G.stats.interest += interest; G.stats.shifts++;
+  G.lastReport = { shift: G.shift, reason, detail: detail || '', income, loss: Math.round(L.loss), penalty: Math.round(L.penalty), supplies: L.supplies,
+    rescue: L.rescue, rent, suitRepair, garnish, interest, net, converted, tiles: L.tiles, wrong: L.wrong, progress: shipProgress(), shipName: S.info.name };
+  G.shift++; G.shiftTime = SHIFT_LEN; G.ledger = newLedger();
+  G.state = 'pod'; G.podTab = 'settle';
+  showHUD(false); hideOverlays();
+  $('pod').classList.remove('hidden');
+  renderPod();
+  checkFreedom();
+  saveGame();
+}
+function checkFreedom() {
+  if (G.debt > 0 || G.endingShown) return;
+  G.debt = 0; G.freed = true; G.endingShown = true;
+  $('end-title').textContent = '채무 청산 — 자유';
+  $('end-text').innerHTML = `코바스 궤도 재생 공사의 장부에서 당신의 이름이 지워졌다.<br>교대 ${G.stats.shifts}번, 선박 ${G.stats.shipsDone}척. 12억 크레딧의 사슬은 플라즈마 빔 아래에서 한 조각씩 녹아내렸다.<br>이제 당신이 자르는 모든 조각은 오롯이 당신의 것이다.`;
+  $('end-stats').innerHTML = statsHTML();
+  $('ending').classList.remove('hidden');
+  AU.collect('B');
+}
+function payDebt(amount) {
+  amount = Math.floor(Math.min(amount, G.wallet, G.debt));
+  if (amount <= 0) { AU.bad(); return; }
+  G.wallet -= amount; G.debt -= amount; G.stats.paid += amount;
+  AU.buy(); renderPod(); checkFreedom(); saveGame();
+}
+function gradeOf(p) { return p >= 0.95 ? 'S' : p >= 0.85 ? 'A' : p >= 0.75 ? 'B' : 'C'; }
+function nextShip() {
+  const p = shipProgress();
+  if (p < 0.7 && !S.complete) return;
+  const go = () => {
+    const bonus = p >= 0.95 ? S.totalValue * 0.10 : p >= 0.85 ? S.totalValue * 0.05 : 0;
+    G.wallet += Math.round(bonus);
+    G.contracts[S.index] = { pct: p, earned: Math.round(S.earned), grade: gradeOf(p), bonus: Math.round(bonus) };
+    G.stats.shipsDone++;
+    G.shipIndex++;
+    if (bonus > 0) toast(`계약 완료 보너스 (${gradeOf(p)}등급) +${fmtCr(bonus)}`, 'good');
+    spawnShip(G.shipIndex);
+    AU.collect('B'); renderPod(); saveGame();
+  };
+  if (p < 0.999) confirmBox(`현재 선박 수거율 <b>${(p * 100).toFixed(1)}%</b>.<br>남은 조각은 코바스가 회수하며 가치는 사라집니다.<br>완료 보너스: 95% 이상 10%, 85% 이상 5%.`, '다음 선박 호출', go);
+  else go();
+}
+function confirmBox(text, yes, onYes) {
+  $('confirm-text').innerHTML = text; $('confirm-yes').textContent = yes || '확인';
+  $('confirm').classList.remove('hidden');
+  $('confirm-yes').onclick = () => { $('confirm').classList.add('hidden'); onYes(); };
+  $('confirm-no').onclick = () => $('confirm').classList.add('hidden');
+}
+
+// ───────────────────────── 거주 포드 화면 ─────────────────────────
+const contractCache = {};
+function contractMeta(i) {
+  if (!contractCache[i]) { const sh = genShip(i); contractCache[i] = { W: sh.W, H: sh.H, total: sh.totalValue, hz: sh.hazardsList }; }
+  return contractCache[i];
+}
+function hazIcons(hz) {
+  const out = []; if (hz.rooms) out.push('🫧' + hz.rooms); if (hz.battery) out.push('⚡' + hz.battery); if (hz.fuel) out.push('⛽' + hz.fuel); if (hz.reactor) out.push('☢');
+  return out.join(' ');
+}
+function statsHTML() {
+  const s = G.stats, h = Math.floor(s.playTime / 3600), m = Math.floor(s.playTime % 3600 / 60);
+  const acc = s.tilesF + s.tilesP + s.tilesB, tot = acc + s.wrong;
+  return `<div class="card"><h3>작업</h3><div><span>총 작업 시간</span><span>${h}시간 ${m}분</span></div><div><span>교대 수</span><span>${s.shifts}</span></div>
+    <div><span>해체 완료 선박</span><span>${s.shipsDone}척</span></div><div><span>분리 절단</span><span>${s.cuts}회</span></div><div><span>슬링 투척</span><span>${s.throws}회</span></div></div>
+  <div class="card"><h3>수거</h3><div><span>용광로 투입</span><span>${s.tilesF}칸</span></div><div><span>처리기 투입</span><span>${s.tilesP}칸</span></div>
+    <div><span>바지선 투입</span><span>${s.tilesB}칸</span></div><div><span>오분류</span><span>${s.wrong}칸</span></div><div><span>분류 정확도</span><span>${tot ? (acc / tot * 100).toFixed(1) : '0.0'}%</span></div></div>
+  <div class="card"><h3>재무 · 사고</h3><div><span>총 판매 수익</span><span>${fmtCr(s.earned)}</span></div><div><span>손실 가치</span><span>${fmtCr(s.lost)}</span></div>
+    <div><span>채무 상환 누계</span><span>${fmtCr(s.paid)}</span></div><div><span>이자 누계</span><span>${fmtCr(s.interest)}</span></div>
+    <div><span>폭발 / 감압</span><span>${s.explosions} / ${s.decomps}</span></div><div><span>긴급 회수 / 원자로 인양</span><span>${s.rescues} / ${s.reactors}</span></div></div>`;
+}
+const REASONS = { time: '교대 시간 종료 — 거주 포드로 견인됨', manual: '작업자가 교대를 종료함', rescue: '긴급 회수', abort: '긴급 귀환 (견인비 부과)' };
+function renderPod() {
+  const r = G.lastReport, p = shipProgress();
+  $('pod-title').textContent = r ? `거주 포드 HAB-42 — 교대 ${r.shift} 정산` : '거주 포드 HAB-42';
+  $('pod-sub').textContent = r ? (REASONS[r.reason] || '') + (r.detail ? ` · ${r.detail}` : '') : '다음 교대를 준비하세요';
+  $('pod-money').innerHTML = `<div><small>보유 크레딧</small><span class="pos">${fmtCr(G.wallet)}</span></div><div><small>잔여 채무</small><span class="neg">${fmtCr(G.debt)}</span></div>`;
+  for (const b of $('pod-tabs').children) b.classList.toggle('on', b.dataset.tab === G.podTab);
+  const body = $('pod-body');
+  if (G.podTab === 'settle') {
+    let left = '<div class="card"><h3>정산 내역</h3><p class="note">아직 정산된 교대가 없습니다.</p></div>';
+    if (r) {
+      const row = (n, v, cls) => `<tr><td>${n}</td><td class="${cls}">${v}</td></tr>`;
+      left = `<div class="card"><h3>교대 ${r.shift} 정산 — ${r.shipName}</h3><table class="ledger">
+        ${row(`판매 수익 (정확 분류 ${r.tiles}칸)`, '+' + fmtCr(r.income), 'pos')}
+        ${row(`오분류 소각 손실 (${r.wrong}칸 · 받지 못한 가치)`, '(' + fmtCr(r.loss) + ')', 'note')}
+        ${row('오염 처리비 · 시설 벌금', '−' + fmtCr(r.penalty), 'neg')}
+        ${row('현장 보급비 (산소·연료·정비)', '−' + fmtCr(r.supplies), 'neg')}
+        ${row('긴급 회수 · 견인비', '−' + fmtCr(r.rescue), 'neg')}
+        ${row('우주복 수리비', '−' + fmtCr(r.suitRepair), 'neg')}
+        ${row('거주 포드 임대료', '−' + fmtCr(r.rent), 'neg')}
+        ${row('채무 강제 상환 (수익의 25%)', '−' + fmtCr(r.garnish), 'neg')}
+        <tr class="sum"><td>순수익 → 보유 크레딧</td><td class="${r.net >= 0 ? 'pos' : 'neg'}">${r.net >= 0 ? '+' : ''}${fmtCr(r.net)}</td></tr></table>
+        ${r.converted ? `<p class="note neg" style="margin-top:8px">보유 크레딧 부족분 ${fmtCr(r.converted)}이(가) 채무로 전환되었습니다.</p>` : ''}</div>`;
+    }
+    const paidPct = clamp(1 - G.debt / START_DEBT, 0, 1);
+    const right = `<div class="card"><h3>채무 장부 — 코바스 궤도 재생 공사</h3>
+      ${r ? `<div class="row" style="display:flex;justify-content:space-between"><span>교대 이자 (0.12%)</span><span class="neg">+${fmtCr(r.interest)}</span></div>
+      <div style="display:flex;justify-content:space-between"><span>강제 상환</span><span class="pos">−${fmtCr(r.garnish)}</span></div>` : ''}
+      <div style="display:flex;justify-content:space-between;margin-top:6px;font-weight:700"><span>잔여 채무</span><span>${fmtCr(G.debt)}</span></div>
+      <div class="debtbar"><i style="width:${G.debt > START_DEBT ? 0 : paidPct * 100}%"></i></div>
+      <p class="note">${G.debt > START_DEBT ? '채무가 최초 계약액을 넘어섰습니다. 이자는 기다려주지 않습니다.' : `원금 대비 상환율 ${(paidPct * 100).toFixed(2)}%`}</p></div>
+      <div class="card" style="margin-top:12px"><h3>현재 계약 #${S.index + 1}</h3>
+      <div style="display:flex;justify-content:space-between"><span>${S.info.name}</span><span>${S.info.cls}</span></div>
+      <div style="display:flex;justify-content:space-between" class="note"><span>${S.info.corpName}</span><span>총 가치 ${fmtCr(S.totalValue * ST.valueMul)}</span></div>
+      <div class="debtbar"><i style="width:${p * 100}%"></i></div>
+      <div style="display:flex;justify-content:space-between"><span>수거 완료율 ${(p * 100).toFixed(1)}%</span><span>등급 ${gradeOf(p)}</span></div>
+      <p class="note">${p >= 0.7 || S.complete ? '✔ 다음 선박 호출 가능 (95% 이상 시 보너스 10%, 85% 이상 5%)' : `다음 선박 호출까지 ${((0.7 - p) * 100).toFixed(1)}% 더 처리해야 합니다.`}</p></div>`;
+    body.innerHTML = `<div class="settle-grid"><div>${left}</div><div>${right}</div></div>`;
+  } else if (G.podTab === 'research') {
+    let html = '<p class="note" style="margin-bottom:10px">각 계열은 위에서부터 순서대로 연구합니다. 연구 효과는 다음 교대부터 적용됩니다.</p><div class="rgrid">';
+    for (let br = 0; br < 4; br++) {
+      html += `<div class="rcol"><h3>${BRANCHES[br]}</h3>`;
+      for (const u of UPGRADES.filter(u => u.br === br)) {
+        const owned = has(u.id), locked = u.req && !has(u.req), poor = G.wallet < u.cost;
+        const cls = owned ? 'owned' : locked ? 'locked' : 'avail' + (poor ? ' poor' : '');
+        html += `<div class="node ${cls}" data-up="${u.id}"><span class="tier">${u.id}</span><div class="nm">${u.name}</div><div class="ds">${u.desc}</div><div class="ct">${owned ? '✓ 연구 완료' : fmtCr(u.cost)}</div></div>`;
+      }
+      html += '</div>';
+    }
+    body.innerHTML = html + '</div>';
+  } else if (G.podTab === 'contracts') {
+    const n = Math.max(30, G.shipIndex + 1);
+    let html = '<table class="clist"><tr><th>#</th><th>선박</th><th>소속</th><th>규모</th><th>위험 요소</th><th>예상 가치</th><th>상태</th></tr>';
+    for (let i = 0; i < n; i++) {
+      const info = shipInfo(i), meta = contractMeta(i), c = G.contracts[i];
+      let st, cls;
+      if (i < G.shipIndex) { cls = 'done'; st = c ? `완료 ${gradeOf(c.pct)}등급 · ${(c.pct * 100).toFixed(0)}% · ${fmtCr(c.earned)}` : '완료'; }
+      else if (i === G.shipIndex) { cls = 'cur'; st = `<span class="bar"><i style="width:${p * 100}%"></i></span>진행 중 ${(p * 100).toFixed(1)}%`; }
+      else { cls = i > G.shipIndex + 2 ? 'lock' : ''; st = '대기'; }
+      html += `<tr class="${cls}"><td>${i + 1}</td><td>${info.name}</td><td style="color:${info.color}">${info.corpName}</td><td>${info.cls} ${meta.W}×${meta.H}</td><td>${hazIcons(meta.hz)}</td><td>${fmtCr(meta.total)}</td><td>${st}</td></tr>`;
+    }
+    body.innerHTML = html + '</table><p class="note" style="margin-top:8px">🫧 선실 수 · ⚡ 전력 셀 · ⛽ 연료 탱크 · ☢ 핵융합로</p>';
+  } else {
+    body.innerHTML = `<div class="stats">${statsHTML()}</div>`;
+  }
+  const can = p >= 0.7 || S.complete;
+  $('btn-nextship').disabled = !can;
+  $('btn-nextship').textContent = can ? `다음 선박 호출 (#${S.index + 2})` : `다음 선박 호출 (70% 필요)`;
+  $('btn-pay10').disabled = $('btn-pay50').disabled = $('btn-payall').disabled = G.wallet <= 0 || G.debt <= 0;
+}
+function buyUpgrade(id) {
+  const u = UPGRADES.find(x => x.id === id); if (!u || has(id)) return;
+  if (u.req && !has(u.req)) { AU.bad(); return; }
+  if (G.wallet < u.cost) { AU.bad(); toast(`크레딧 부족: ${u.name} (${fmtCr(u.cost)})`, 'bad'); return; }
+  G.wallet -= u.cost; G.upgrades[id] = true; computeStats();
+  AU.buy(); toast(`연구 완료: <b>${u.name}</b> — ${u.desc}`, 'good');
+  renderPod(); saveGame();
+}
+
+// ───────────────────────── HUD ─────────────────────────
+let hudTimer = 0;
+function setStat(id, frac, txt, warn, crit) {
+  const el = $(id), bar = el.querySelector('.bar i');
+  if (bar) bar.style.width = (clamp(frac, 0, 1) * 100) + '%';
+  el.querySelector('b').textContent = txt;
+  el.classList.toggle('warn', !!warn && !crit); el.classList.toggle('crit', !!crit);
+}
+function pieceInfo(b) {
+  const cnt = { F: 0, P: 0, B: 0 }, names = {}; let val = 0, hz = [];
+  for (const k of b.tiles) {
+    const m = S.mat[k], d = MAT[m].dest, c = S.comp[k]; cnt[d]++;
+    names[MAT[m].short] = (names[MAT[m].short] || 0) + 1;
+    val += tileBase(k) * (c >= 0 ? S.comps[c].hp : 1) * ST.valueMul;
+  }
+  if (b.hasBattery) hz.push('⚡ 전력 셀 연결'); if (b.hasFuel) hz.push('⛽ 연료 포함'); if (b.hasReactor) hz.push('☢ 핵융합로');
+  const kinds = ['F', 'P', 'B'].filter(d => cnt[d] > 0), best = kinds.sort((a, c) => cnt[c] - cnt[a])[0];
+  return { cnt, names, val, hz, best, mixed: kinds.length > 1 };
+}
+function updateHUD() {
+  setStat('st-o2', P.o2 / ST.o2Max, Math.ceil(P.o2) + '초', P.o2 < 60, P.o2 < 25);
+  setStat('st-fuel', P.fuel / ST.fuelMax, Math.round(P.fuel / ST.fuelMax * 100) + '%', P.fuel < ST.fuelMax * 0.3, P.fuel < ST.fuelMax * 0.12);
+  setStat('st-suit', P.suit / ST.suitMax, Math.round(P.suit / ST.suitMax * 100) + '%', P.suit < ST.suitMax * 0.5, P.suit < ST.suitMax * 0.25);
+  setStat('st-ship', 0, fmtCr(Math.max(0, S.totalValue - S.accounted) * ST.valueMul));
+  setStat('st-prog', 0, (shipProgress() * 100).toFixed(1) + '%', false, false);
+  setStat('st-debt', 0, fmtCr(G.debt));
+  setStat('st-wallet', 0, fmtCr(G.wallet));
+  $('st-shift').querySelector('label').textContent = '교대 ' + G.shift + ' 남은 시간';
+  setStat('st-shift', 0, fmtTime(G.shiftTime), G.shiftTime < 120, G.shiftTime < 45);
+  const R = S.reactor, cd = $('countdown');
+  if (R && R.state === 'countdown' && S.comps[R.comp].alive) { cd.classList.remove('hidden'); cd.textContent = `☢ 핵융합로 융해까지 T-${R.timer.toFixed(1)}초 — 바지선으로!`; }
+  else cd.classList.add('hidden');
+  const L = G.ledger;
+  $('rp-idx').textContent = `#${S.index + 1} / 30`;
+  $('rp-ship').innerHTML = `<div style="font-weight:700;color:${S.info.color}">${S.info.name}</div>
+    <div class="row muted"><span>${S.info.corpName} · ${S.info.cls}</span><span>${S.W}×${S.H}</span></div>
+    <div class="row"><span>이번 교대 수익</span><span style="color:var(--good)">+${fmtCr(L.income)}</span></div>
+    <div class="row"><span>오분류 손실·벌금</span><span style="color:#ff8f8f">−${fmtCr(L.loss + L.penalty)}</span></div>
+    <div class="row"><span>현장 보급비</span><span>${fmtCr(L.supplies)}</span></div>
+    <div class="row"><span>표류 조각</span><span>${S.bodies.filter(b => !b.static).length}개</span></div>`;
+  $('rp-scan').classList.toggle('on', Tool.scanner);
+  $('rp-scanstate').textContent = Tool.scanner ? 'ON · X-RAY 투시' : 'OFF · T';
+  const h = bodyAt(Input.wx, Input.wy, 6);
+  if (h) {
+    const inf = pieceInfo(h.b);
+    const chips = ['F', 'P', 'B'].filter(d => inf.cnt[d]).map(d => `<span class="chip ${d}">${DEST[d].name} ${inf.cnt[d]}</span>`).join('');
+    const names = Object.entries(inf.names).map(([n, c]) => `${n} ${c}`).join(' · ');
+    $('rp-target').innerHTML = `<div class="row"><span>${h.b.static ? '🔒 고정 선체 (클램프)' : '표류 조각'} · ${h.b.tiles.length}칸</span><span>${h.b.m.toFixed(1)}t</span></div>
+      <div style="margin:3px 0">${chips}</div><div class="muted" style="font-size:11.5px">${names}</div>
+      <div class="row"><span>시장 가치</span><span>${fmtCr(inf.val)}</span></div>
+      ${h.b.static ? '<div class="muted">절단해 조각을 떼어내세요</div>' : inf.mixed ? `<div class="bigwarn">⚠ 혼합 조각 — 분리 후 투입 권장</div>` : `<div style="color:${DEST[inf.best].color}">✔ 권장: ${DEST[inf.best].name}</div>`}
+      ${inf.hz.length ? `<div class="bigwarn">${inf.hz.join(' · ')}</div>` : ''}`;
+  } else $('rp-target').innerHTML = `<div class="muted">조각에 커서를 올리면 재질 분석 결과가 표시됩니다.</div>`;
+  const hz = [];
+  const pr = S.rooms.filter(r => r.pressure > 0).length;
+  hz.push(pr ? `<div class="haz warn">🫧 가압 선실 ${pr}곳 — 밸브(E)로 감압 후 절단</div>` : `<div class="haz ok">✓ 모든 선실 진공</div>`);
+  const bats = S.comps.filter(c => c.alive && c.type === M.BATTERY).length;
+  hz.push(bats ? `<div class="haz warn">⚡ 전력 셀 ${bats}개 — 연결된 전선관 감전</div>` : `<div class="haz ok">✓ 전력 계통 차단</div>`);
+  const fuels = S.comps.filter(c => c.alive && c.type === M.FUELTANK).length;
+  if (fuels) hz.push(`<div class="haz warn">⛽ 연료 탱크 ${fuels}개 — 파이프는 점 관통으로</div>`);
+  if (R) {
+    const alive = S.comps[R.comp].alive;
+    if (R.state === 'stable' && alive) hz.push('<div class="haz warn">☢ 핵융합로 안정 — 냉각선(청록) 절단 시 융해 개시</div>');
+    else if (R.state === 'countdown' && alive) hz.push(`<div class="haz hot">☢ 융해 T-${R.timer.toFixed(0)}초!</div>`);
+    else if (R.state === 'safe') hz.push('<div class="haz ok">✓ 핵융합로 처리 완료</div>');
+    else hz.push('<div class="haz hot">☢ 핵융합로 소실 (융해)</div>');
+  }
+  if (Tool.hotComp) hz.push(`<div class="haz hot">🔥 과열: ${MAT[Tool.hotComp.type].name} ${Math.round(Tool.hotComp.heat * 100)}%</div>`);
+  if (P.rad > 0.05) hz.push(`<div class="haz hot">☢ 방사선 피폭 중</div>`);
+  $('rp-hazlist').innerHTML = hz.join('');
+  const tsk = $('rp-task');
+  if (G.tut >= 1 && G.tut <= 9) { tsk.classList.remove('hidden'); $('rp-tasktext').innerHTML = TUT[G.tut]; } else tsk.classList.add('hidden');
+  $('tb-line').classList.toggle('on', Tool.mode === 'line');
+  $('tb-pierce').classList.toggle('on', Tool.mode === 'pierce'); $('tb-pierce').classList.toggle('pierce', Tool.mode === 'pierce');
+  $('tb-scan').classList.toggle('on', Tool.scanner);
+  $('tb-tethn').textContent = `${tethers.length}/${ST.tethers}`;
+  $('tb-teth').classList.toggle('on', !!pendingTether);
+  $('tb-grab').classList.toggle('on', !!grab);
+  // 상황 안내
+  let msg = '';
+  const it = Tool.interact;
+  if (S.arriveT < 1) msg = '예인선이 폐선박을 도킹 클램프에 고정하는 중…';
+  else if (it && it.kind === 'pod') msg = `<kbd>E</kbd> 보급 (${fmtCr(resupplyCost())}) · <kbd>Enter</kbd> 교대 종료 & 정산`;
+  else if (it && it.kind === 'valve') msg = `<kbd>E</kbd> 길게: 감압 밸브 작동 — 선실 ${it.room.cells.length}칸 · 1.0 atm`;
+  else if (it && it.kind === 'door') msg = S.rooms[it.door.room].pressure > 0 ? '에어록 도어 — 선실 가압 상태 (밸브로 먼저 감압)' : `<kbd>E</kbd> 에어록 도어 ${S.doorOpen[it.door.tiles[0]] ? '닫기' : '열기'}`;
+  else if (it && it.kind === 'o2') msg = '<kbd>E</kbd> 산소 캔 사용 (+75초 · 부품 가치 포기)';
+  else if (Tool.safety > 0) msg = '🛡 위험물 안전 차단기 작동 — 빔 차단됨';
+  else if (Tool.boltHint > 0 && Tool.mode === 'line') msg = '주황 볼트는 선 절단 불가 — <kbd>2</kbd> 점 관통 모드로 볼트를 클릭';
+  else if (Tool.reinfHint > 0) msg = '강화 장갑 용접선 — 출력 부족 (연구: 고출력 플라즈마 코어)';
+  else if (pendingTether) msg = '테더 대기 — 수거 구역·조각·허공을 조준하고 <kbd>F</kbd> · <kbd>X</kbd> 취소';
+  else if (grab) msg = '집게 유지 중 — <kbd>좌클릭</kbd> 슬링 투척 · <kbd>휠</kbd> 거리 조절';
+  else if (!S.clampsReleased && S.bodies.length && S.bodies.every(b => b.static) && shipProgress() > 0.3) msg = '남은 것은 고정된 골격뿐 — <kbd>C</kbd>를 길게 눌러 도킹 클램프 해제';
+  const pe = $('prompt');
+  if (msg) { pe.innerHTML = msg; pe.classList.remove('hidden'); } else pe.classList.add('hidden');
+}
+
+// ───────────────────────── 저장 · 불러오기 ─────────────────────────
+let saveWarned = false;
+function serializeShip() {
+  const q = v => v >= 1e8 ? 1 : Math.round(v * 1000) / 1000;
+  const doors = []; for (let k = 0; k < S.doorOpen.length; k++) if (S.doorOpen[k]) doors.push(k);
+  return {
+    index: S.index, owner: Array.from(S.owner), bR: Array.from(S.bR, q), bD: Array.from(S.bD, q), doors,
+    rooms: S.rooms.map(r => r.pressure), comps: S.comps.map(c => [c.alive ? 1 : 0, +c.hp.toFixed(3), +c.heat.toFixed(3)]),
+    bodies: S.bodies.map(b => [b.id, +b.x.toFixed(2), +b.y.toFixed(2), +b.a.toFixed(5), +b.vx.toFixed(2), +b.vy.toFixed(2), +b.w.toFixed(5)]),
+    nextId: S.nextId, accounted: S.accounted, earned: S.earned, clampsReleased: S.clampsReleased,
+    reactor: S.reactor ? { comp: S.reactor.comp, state: S.reactor.state, timer: S.reactor.timer } : null,
+    complete: S.complete, notified70: S.notified70, arriveT: S.arriveT,
+  };
+}
+function deserializeShip(d) {
+  S = genShip(d.index);
+  const N = S.mat.length;
+  if (d.owner.length !== N) throw new Error('선박 격자 크기 불일치');
+  for (let k = 0; k < N; k++) {
+    S.owner[k] = S.mat[k] ? d.owner[k] : -1;
+    S.bR[k] = d.bR[k] <= 0 ? 0 : (S.tR[k] === BT.INTERNAL ? 1e9 : d.bR[k]);
+    S.bD[k] = d.bD[k] <= 0 ? 0 : (S.tD[k] === BT.INTERNAL ? 1e9 : d.bD[k]);
+  }
+  for (const k of d.doors) S.doorOpen[k] = 1;
+  d.rooms.forEach((p, i) => { if (S.rooms[i]) S.rooms[i].pressure = p; });
+  d.comps.forEach((c, i) => { const cc = S.comps[i]; if (cc) { cc.alive = !!c[0]; cc.hp = c[1]; cc.heat = c[2]; } });
+  if (S.reactor && d.reactor) { S.reactor.state = d.reactor.state; S.reactor.timer = d.reactor.timer; }
+  S.accounted = d.accounted; S.earned = d.earned; S.clampsReleased = d.clampsReleased; S.complete = d.complete; S.notified70 = d.notified70;
+  S.arriveT = d.arriveT >= 1 ? 1 : 0;
+  const groups = new Map();
+  for (let k = 0; k < N; k++) { const o = S.owner[k]; if (o >= 0) { if (!groups.has(o)) groups.set(o, []); groups.get(o).push(k); } }
+  for (const [id, x, y, a, vx, vy, w] of d.bodies) {
+    const tiles = groups.get(id); if (!tiles) continue;
+    groups.delete(id);
+    const b = { id, tiles: [], x: 0, y: 0, a: 0, c: 1, s: 0, vx: 0, vy: 0, w: 0, m: 1, I: 1, invM: 0, invI: 0, ox: 0, oy: 0, r: T, boundary: [], static: false, init: false,
+      cv: null, cacheDirty: 2, cacheT: 0, zoneT: 0, alive: true, minI: 0, maxI: 0, minJ: 0, maxJ: 0, hasBattery: false, hasFuel: false, hasClamp: false, hasReactor: false };
+    S.bodies.push(b); S.bmap.set(id, b);
+    rebuildBody(b, tiles);
+    b.x = x; b.y = y; b.a = a; updateCS(b);
+    if (!b.static) { b.vx = vx; b.vy = vy; b.w = w; }
+  }
+  for (const tiles of groups.values()) for (const k of tiles) S.owner[k] = -1;   // 저장된 강체가 없는 타일은 정리
+  S.nextId = Math.max(d.nextId, ...S.bodies.map(b => b.id + 1), 1);
+  if (S.arriveT < 1) for (const b of S.bodies) b.homeX = b.x;
+  return S;
+}
+function saveGame() {
+  if (!G || !S || G.state === 'title') return;
+  try {
+    const data = { v: 1, t: Date.now(), mode: G.state === 'pod' ? 'pod' : 'play', g: G, ship: serializeShip(),
+      player: P && G.state !== 'pod' ? { x: P.x, y: P.y, vx: P.vx, vy: P.vy, o2: P.o2, fuel: P.fuel, suit: P.suit } : null };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const sd = $('savedot'); sd.classList.add('show'); clearTimeout(saveGame.t); saveGame.t = setTimeout(() => sd.classList.remove('show'), 900);
+  } catch (e) {
+    console.error('저장 실패', e);
+    if (!saveWarned) { saveWarned = true; toast(`⚠ 자동 저장 실패: ${e.name} — 브라우저 저장소 설정을 확인하세요`, 'bad'); }
+  }
+}
+function readSave() {
+  let raw;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return { error: '브라우저 저장소에 접근할 수 없습니다 (' + e.name + ')' }; }
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    if (!d || d.v !== 1 || !d.g || !d.ship) return { error: '세이브 형식이 올바르지 않습니다' };
+    return { data: d };
+  } catch (e) { return { error: '세이브 데이터가 손상되었습니다 (' + e.message + ')' }; }
+}
+function loadGame(d) {
+  const base = newGameState();
+  G = Object.assign(base, d.g);
+  G.stats = Object.assign(newGameState().stats, d.g.stats || {});
+  G.settings = Object.assign(newGameState().settings, d.g.settings || {});
+  G.ledger = Object.assign(newLedger(), d.g.ledger || {});
+  G.upgrades = d.g.upgrades || {}; G.contracts = d.g.contracts || [];
+  computeStats();
+  deserializeShip(d.ship);
+  AU.applyVolume();
+  if (d.mode === 'pod') {
+    G.state = 'pod'; G.podTab = 'settle'; hideOverlays(); $('pod').classList.remove('hidden'); renderPod();
+  } else {
+    startShift();
+    if (d.player) Object.assign(P, d.player);
+    cam.x = P.x; cam.y = P.y;
+    pauseGame();
+  }
+}
+
+// ───────────────────────── 화면 전환 · 입력 ─────────────────────────
+function pauseGame() {
+  if (G.state !== 'play') return;
+  G.state = 'pause'; silenceLoops();
+  $('vol-master').value = G.settings.master; $('vol-music').value = G.settings.music; $('vol-sfx').value = G.settings.sfx;
+  $('pause').classList.remove('hidden'); document.body.classList.remove('playing');
+  saveGame();
+}
+function resumeGame() {
+  if (G.state !== 'pause') return;
+  $('pause').classList.add('hidden'); $('help').classList.add('hidden');
+  G.state = 'play'; document.body.classList.add('playing'); Input.lmbLock = true;
+}
+function toTitle() {
+  saveGame(); silenceLoops();
+  G.state = 'title'; showHUD(false); hideOverlays();
+  refreshTitle(); $('title').classList.remove('hidden');
+}
+function refreshTitle() {
+  const s = readSave(), err = $('title-err');
+  err.classList.add('hidden');
+  $('btn-continue').classList.toggle('hidden', !(s && s.data));
+  if (s && s.error) { err.textContent = '⚠ ' + s.error + ' — 새 계약을 시작하면 덮어씁니다.'; err.classList.remove('hidden'); }
+  if (s && s.data && s.data.g) {
+    const g = s.data.g;
+    $('btn-continue').textContent = `이어하기 — 교대 ${g.shift} · 선박 #${(g.shipIndex || 0) + 1} · 채무 ${fmtCr(g.debt)}`;
+  }
+}
+function newGame() {
+  const keepSettings = G ? G.settings : null;
+  G = newGameState(); if (keepSettings) G.settings = keepSettings;
+  G.tut = 1; computeStats();
+  spawnShip(0);
+  startShift();
+  $('help').classList.remove('hidden'); G.state = 'pause'; G.helpFromStart = true; document.body.classList.remove('playing');
+}
+function toggleHelp(force) {
+  const h = $('help'), show = force != null ? force : h.classList.contains('hidden');
+  h.classList.toggle('hidden', !show);
+  if (show && G.state === 'play') { G.state = 'pause'; silenceLoops(); document.body.classList.remove('playing'); G.helpFromPlay = true; }
+  if (!show && (G.helpFromPlay || G.helpFromStart)) { G.helpFromPlay = G.helpFromStart = false; if ($('pause').classList.contains('hidden')) { G.state = 'play'; document.body.classList.add('playing'); Input.lmbLock = true; } }
+}
+function bindUI() {
+  $('btn-continue').onclick = () => { AU.init(); const s = readSave(); if (s && s.data) { try { loadGame(s.data); } catch (e) { console.error(e); $('title-err').textContent = '⚠ 세이브를 불러오지 못했습니다: ' + e.message; $('title-err').classList.remove('hidden'); } } };
+  $('btn-new').onclick = () => { AU.init(); const s = readSave(); if (s && s.data) confirmBox('기존 세이브(채무·연구·해체 현황)를 <b>덮어쓰고</b> 새 계약을 시작합니다. 계속할까요?', '새로 시작', newGame); else newGame(); };
+  $('btn-help-title').onclick = () => { AU.init(); toggleHelp(true); };
+  $('btn-help-close').onclick = () => toggleHelp(false);
+  $('btn-help-pause').onclick = () => $('help').classList.remove('hidden');
+  $('btn-resume').onclick = resumeGame;
+  $('btn-title').onclick = toTitle;
+  $('btn-abort').onclick = () => confirmBox('교대를 즉시 종료하고 거주 포드로 견인됩니다.<br>긴급 견인비가 부과됩니다.', '긴급 귀환', () => { $('pause').classList.add('hidden'); G.state = 'play'; endShift('abort'); });
+  $('btn-start').onclick = () => { AU.click(); startShift(); };
+  $('btn-nextship').onclick = nextShip;
+  $('btn-pay10').onclick = () => payDebt(G.debt * 0.1);
+  $('btn-pay50').onclick = () => payDebt(G.wallet * 0.5);
+  $('btn-payall').onclick = () => payDebt(G.wallet);
+  $('btn-end-continue').onclick = () => $('ending').classList.add('hidden');
+  $('pod-tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.podTab = b.dataset.tab; AU.click(); renderPod(); };
+  $('pod-body').onclick = e => { const n = e.target.closest('.node.avail'); if (n) buyUpgrade(n.dataset.up); };
+  for (const id of ['master', 'music', 'sfx']) $('vol-' + id).oninput = e => { G.settings[id] = +e.target.value; AU.applyVolume(); };
+  window.addEventListener('keydown', e => {
+    const c = e.code;
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1'].includes(c)) e.preventDefault();
+    if (!Input.keys[c]) Input.pressed[c] = true;
+    Input.keys[c] = true;
+    AU.init();
+    if (c === 'KeyM') { G.settings.muted = !G.settings.muted; AU.applyVolume(); if (G.state === 'play') toast(G.settings.muted ? '🔇 음소거' : '🔊 소리 켜짐'); }
+    if (c === 'Escape' || c === 'KeyP') {
+      if (!$('confirm').classList.contains('hidden')) $('confirm').classList.add('hidden');
+      else if (!$('help').classList.contains('hidden')) toggleHelp(false);
+      else if (G.state === 'play') pauseGame(); else if (G.state === 'pause') resumeGame();
+    }
+    if ((c === 'KeyH' || c === 'F1') && (G.state === 'play' || G.state === 'pause')) toggleHelp();
+  });
+  window.addEventListener('keyup', e => { Input.keys[e.code] = false; });
+  window.addEventListener('blur', () => { Input.keys = {}; Input.lmb = Input.rmb = false; });
+  window.addEventListener('mousemove', e => { Input.sx = e.clientX; Input.sy = e.clientY; });
+  cv.addEventListener('mousedown', e => {
+    AU.init();
+    if (e.button === 0) { Input.lmb = true; Input.lmbPressed = true; }
+    if (e.button === 2) { Input.rmb = true; Input.rmbPressed = true; }
+  });
+  window.addEventListener('mouseup', e => { if (e.button === 0) Input.lmb = false; if (e.button === 2) Input.rmb = false; });
+  window.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (G.state !== 'play') return;
+    if (grab) grab.dist = clamp(grab.dist - Math.sign(e.deltaY) * 16, 30, ST.grabRange);
+    else cam.tz = clamp(cam.tz * (e.deltaY > 0 ? 0.9 : 1.1), 0.45, 2.2);
+  }, { passive: false });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G && G.state === 'play') pauseGame(); });
+  window.addEventListener('beforeunload', () => { if (G && G.state !== 'title') saveGame(); });
+}
+
+// ───────────────────────── 메인 루프 ─────────────────────────
+let lastT = performance.now(), fatalShown = false;
+function cameraUpdate(dt) {
+  if (P && (G.state === 'play' || G.state === 'pause')) {
+    const lx = P.x + (Input.wx - P.x) * 0.16, ly = P.y + (Input.wy - P.y) * 0.16;
+    cam.x += (lx - cam.x) * Math.min(1, dt * 4); cam.y += (ly - cam.y) * Math.min(1, dt * 4);
+  } else {
+    cam.tz = 0.55;
+    cam.x += (SHIP_POS.x - 150 + Math.sin(nowT * 0.06) * 260 - cam.x) * Math.min(1, dt * 0.6);
+    cam.y += (SHIP_POS.y + 240 - cam.y) * Math.min(1, dt * 0.6);
+  }
+  cam.z += (cam.tz - cam.z) * Math.min(1, dt * 6);
+  cam.shake = Math.max(0, cam.shake - dt * 32);
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  try {
+    Input.wx = (Input.sx - VW / 2) / cam.z + cam.x; Input.wy = (Input.sy - VH / 2) / cam.z + cam.y;
+    if (G.state === 'play' && S && P) {
+      updatePlay(dt);
+      hudTimer += dt; if (hudTimer > 0.1 && G.state === 'play') { hudTimer = 0; updateHUD(); }
+    }
+    updateParts(dt); cameraUpdate(dt);
+    render();
+  } catch (err) {
+    console.error(err);
+    if (!fatalShown) { fatalShown = true; toast('⚠ 내부 오류: ' + (err && err.message) + ' — 콘솔 로그를 확인하세요', 'bad'); }
+  }
+  Input.pressed = {}; Input.lmbPressed = false; Input.rmbPressed = false;
+  requestAnimationFrame(frame);
+}
+function boot() {
+  resize(); initBackground();
+  G = newGameState(); G.state = 'title'; computeStats();
+  const s = readSave(); if (s && s.data && s.data.g && s.data.g.settings) G.settings = Object.assign(G.settings, s.data.g.settings);
+  bindUI(); refreshTitle();
+  requestAnimationFrame(frame);
+}
+boot();
+</script>
+</body>
+</html>
