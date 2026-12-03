@@ -119,6 +119,7 @@ button{font-family:inherit}
 #title .menu{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 #title .note{margin-top:18px;font-size:12px;color:var(--dim);text-align:center;line-height:1.7}
 #title .err{color:var(--bad);font-size:13px;margin-top:10px}
+#title #touch-note{max-width:640px;padding:0 12px;text-align:center;line-height:1.6}
 
 #help .win{width:min(900px,94vw);padding:22px 26px}
 #help h2{font-size:20px;margin-bottom:12px}
@@ -246,6 +247,7 @@ button{font-family:inherit}
     <button class="btn" id="btn-new">새 계약 시작</button>
     <button class="btn" id="btn-help-title">조작법</button>
   </div>
+  <div class="err hidden" id="touch-note">이 게임은 키보드와 마우스로 조작합니다. 터치 화면만 있는 기기에서는 조작할 수 없으니 PC 브라우저에서 열어 주세요.</div>
   <div class="err hidden" id="title-err"></div>
   <div class="note">모든 진행(30척 해체 현황·채무·연구·통계)은 브라우저 LocalStorage에 실시간 자동 저장됩니다.<br>사운드는 첫 클릭 이후 재생됩니다 · 헤드폰 권장</div>
 </div>
@@ -3200,6 +3202,8 @@ function boot() {
   resize(); initBackground();
   G = newGameState(); G.state = 'title'; computeStats();
   const s = readSave(); if (s && s.data && s.data.g && s.data.g.settings) G.settings = Object.assign(G.settings, s.data.g.settings);
+  // 마우스 같은 정밀 포인터가 하나도 없는 터치 전용 기기면 조작 수단이 없다는 것을 타이틀에서 알린다
+  $('touch-note').classList.toggle('hidden', !(matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches));
   bindUI(); refreshTitle();
   requestAnimationFrame(frame);
 }

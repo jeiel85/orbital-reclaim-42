@@ -1,0 +1,40 @@
+# PR과 main 푸시마다 헤드리스 Chromium 으로 설계도 결정성(tools/ship-determinism.cjs)과
+# 핵심 메커니즘 e2e(tools/e2e.cjs)를 돌린다. 배포(GitHub Pages)는 브랜치 배포라 이 워크플로와 무관하다.
+name: e2e
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE: http://127.0.0.1:8765/space_salvage.html
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: playwright-core 와 Chromium 설치
+        run: |
+          npm i -g playwright-core@1.65.1
+          npx -y playwright-core@1.65.1 install --with-deps chromium
+      - name: 정적 서버 실행
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
+          for i in $(seq 1 20); do curl -sf "$BASE" > /dev/null && exit 0; sleep 0.5; done
+          echo "정적 서버가 뜨지 않았습니다" >&2; exit 1
+      - name: 설계도 결정성
+        run: node tools/ship-determinism.cjs
+      - name: e2e
+        run: node tools/e2e.cjs
